@@ -2,7 +2,7 @@
 
 FROM php:8.4.23-apache-bookworm
 
-ARG CLAIR_VERSION=0.5.0
+ARG CLAIR_VERSION=0.5.1
 
 LABEL org.opencontainers.image.title="Clair — Dépenses récurrentes" \
     org.opencontainers.image.description="Gestion privée et hors-ligne des dépenses récurrentes du foyer" \
@@ -28,16 +28,19 @@ RUN apt-get update \
     && mkdir -p /app/data /var/run/apache2 /var/lock/apache2 \
     && chown -R clair:clair /app/data /var/run/apache2 /var/lock/apache2
 
-COPY docker/clair-apache.conf /etc/apache2/sites-available/clair.conf
-COPY docker/clair-security.ini /usr/local/etc/php/conf.d/clair-security.ini
+COPY --chmod=0644 docker/clair-apache.conf /etc/apache2/sites-available/clair.conf
+COPY --chmod=0644 docker/clair-security.ini /usr/local/etc/php/conf.d/clair-security.ini
 RUN a2ensite clair
 
 COPY --chown=root:root src /var/www/html/src
 COPY --chown=root:root templates /var/www/html/templates
 COPY --chown=root:root public /var/www/html/public
-COPY --chown=root:root Lang.ini /var/www/html/Lang.ini
-COPY --chown=root:root scripts/generate-config.php /opt/clair/generate-config.php
-COPY --chown=root:root scripts/backup-database.php /opt/clair/backup-database.php
+COPY --chown=root:root --chmod=0644 Lang.ini /var/www/html/Lang.ini
+COPY --chown=root:root --chmod=0644 scripts/generate-config.php /opt/clair/generate-config.php
+COPY --chown=root:root --chmod=0644 scripts/backup-database.php /opt/clair/backup-database.php
+
+RUN find /var/www/html -type d -exec chmod 0755 {} + \
+    && find /var/www/html -type f -exec chmod 0644 {} +
 
 USER clair
 EXPOSE 8080

@@ -459,7 +459,7 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Le code de première installation n’est pas transmis au conteneur.'
     );
     assertTrue(
-        strpos($compose, '${clair_image:-clair-depenses:0.5.0}') !== false,
+        strpos($compose, '${clair_image:-clair-depenses:0.5.1}') !== false,
         'Le nom d’image Docker doit être configurable.'
     );
     assertTrue(

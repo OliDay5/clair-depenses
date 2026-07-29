@@ -40,9 +40,9 @@ Ouvrir ensuite `http://localhost:3000`. Le contournement d’authentification
 ## Démarrage Docker
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.0 .
+docker build --platform linux/amd64 -t clair-depenses:0.5.1 .
 docker run --rm --entrypoint php \
-  clair-depenses:0.5.0 /opt/clair/generate-config.php > .env
+  clair-depenses:0.5.1 /opt/clair/generate-config.php > .env
 chmod 600 .env
 docker compose up -d --no-build
 ```
@@ -57,10 +57,10 @@ Le dépôt est préparé pour Git et pour une publication manuelle sur Docker Hu
 Après création du compte et connexion avec `docker login` :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.0
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.1
 ```
 
-Le script publie les tags `0.5.0` et `latest` pour `linux/amd64`, sans conserver
+Le script publie les tags `0.5.1` et `latest` pour `linux/amd64`, sans conserver
 le mot de passe ou le jeton Docker Hub dans le projet.
 
 ## Vérifications

@@ -6,6 +6,21 @@ Toutes les évolutions significatives du projet sont consignées ici.
 
 Aucune modification pour le moment.
 
+## 0.5.1 — 29 juillet 2026
+
+### Corrigé
+
+- normalisation des permissions en lecture dans l’image Docker afin
+  qu’Apache, exécuté sans privilèges avec l’utilisateur `clair`, puisse charger
+  sa configuration et les fichiers de l’application.
+
+### Validation
+
+- construction réussie de l’image `linux/amd64` destinée au DXP4800 Pro ;
+- 20 tests PHP/SQLite réussis dans l’image de production ;
+- démarrage Apache vérifié avec l’utilisateur `clair` et réponse positive de
+  l’endpoint `/api/health`.
+
 ## 0.5.0 — 29 juillet 2026
 
 ### Ajouté

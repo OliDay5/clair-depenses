@@ -9,9 +9,9 @@ La construction initiale nécessite Internet pour télécharger l’image PHP.
 L’exécution qui suit est entièrement hors-ligne.
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.0 .
+docker build --platform linux/amd64 -t clair-depenses:0.5.1 .
 docker run --rm --entrypoint php \
-  clair-depenses:0.5.0 /opt/clair/generate-config.php > .env
+  clair-depenses:0.5.1 /opt/clair/generate-config.php > .env
 chmod 600 .env
 docker compose up -d --no-build
 ```
@@ -44,12 +44,12 @@ Sur un PC ou Mac disposant de Docker :
 ./scripts/build-offline-bundle.sh
 ```
 
-Copier l’archive `offline/clair-depenses-0.5.0-linux-amd64.tar`, son fichier
+Copier l’archive `offline/clair-depenses-0.5.1-linux-amd64.tar`, son fichier
 `.sha256`, `compose.yaml` et `.env` sur le NAS, puis :
 
 ```bash
-sha256sum -c clair-depenses-0.5.0-linux-amd64.tar.sha256
-docker load -i clair-depenses-0.5.0-linux-amd64.tar
+sha256sum -c clair-depenses-0.5.1-linux-amd64.tar.sha256
+docker load -i clair-depenses-0.5.1-linux-amd64.tar
 docker compose up -d --no-build
 ```
 
@@ -58,17 +58,17 @@ docker compose up -d --no-build
 Après publication de l’image, définir son nom complet dans `.env` :
 
 ```dotenv
-CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.0
+CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1
 ```
 
 Pour une première installation sans construction locale :
 
 ```bash
-docker pull docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.0
+docker pull docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1
 docker run --rm --entrypoint php \
-  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.0 \
+  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1 \
   /opt/clair/generate-config.php \
-  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.0 > .env
+  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1 > .env
 chmod 600 .env
 docker compose up -d --no-build
 ```

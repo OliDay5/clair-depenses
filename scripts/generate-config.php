@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$image = trim((string) ($argv[1] ?? 'clair-depenses:0.5.0'));
+$image = trim((string) ($argv[1] ?? 'clair-depenses:0.5.1'));
 if (
     $image === '' ||
     strlen($image) > 255 ||
