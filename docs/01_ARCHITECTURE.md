@@ -65,7 +65,10 @@ style, API ou télémétrie distante n’est nécessaire.
 ## Authentification
 
 Au premier démarrage, le navigateur crée le premier administrateur après
-vérification du secret local `CLAIR_SETUP_TOKEN`. Les comptes sont ensuite
+vérification d’un secret local. L’image utilise `CLAIR_SETUP_TOKEN` lorsqu’il
+est fourni ; sinon elle génère un code aléatoire dans le volume, le protège avec
+des droits `600` et l’affiche dans les journaux du conteneur. Le fichier généré
+est supprimé dès la création du premier compte. Les comptes sont ensuite
 conservés dans SQLite. Une session contient uniquement l’identifiant du compte,
 sa version de session, son expiration et le jeton CSRF.
 

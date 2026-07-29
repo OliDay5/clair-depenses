@@ -56,9 +56,9 @@
             >
             <p class="field-help">
               <span data-i18n="setup_token_help_before"><?= clair_h(clair_t('setup_token_help_before')) ?></span>
-              <code>CLAIR_SETUP_TOKEN</code>
+              <code>docker logs clair-depenses</code>.
               <span data-i18n="setup_token_help_after"><?= clair_h(clair_t('setup_token_help_after')) ?></span>
-              <code>.env</code>.
+              <code>CLAIR_SETUP_TOKEN</code>.
             </p>
 
             <div class="form-grid setup-grid">
@@ -132,7 +132,7 @@
             </strong>
             <p>
               <span data-i18n="setup_missing_text_before"><?= clair_h(clair_t('setup_missing_text_before')) ?></span>
-              <code>CLAIR_SETUP_TOKEN</code>,
+              <code>CLAIR_SETUP_TOKEN</code>
               <span data-i18n="setup_missing_text_after"><?= clair_h(clair_t('setup_missing_text_after')) ?></span>
             </p>
           </div>

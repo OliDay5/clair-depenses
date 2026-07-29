@@ -40,16 +40,15 @@ Ouvrir ensuite `http://localhost:3000`. Le contournement d’authentification
 ## Démarrage Docker
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.1 .
-docker run --rm --entrypoint php \
-  clair-depenses:0.5.1 /opt/clair/generate-config.php > .env
-chmod 600 .env
+docker build --platform linux/amd64 -t clair-depenses:0.5.2 .
 docker compose up -d --no-build
+docker compose logs --tail=100 clair
 ```
 
-Ouvrir ensuite `http://ADRESSE_DU_NAS:3410`, saisir le
-`CLAIR_SETUP_TOKEN` indiqué dans `.env`, puis créer le premier compte
-administrateur. Le mot de passe n’est jamais écrit dans `.env`.
+Ouvrir ensuite `http://ADRESSE_DU_NAS:3410`, saisir le code indiqué sous
+`CLAIR — PREMIÈRE INSTALLATION` dans les journaux, puis créer le premier compte
+administrateur. Si `CLAIR_SETUP_TOKEN` n’est pas fourni, l’image génère ce code
+dans le volume avec des droits `600`. Il est supprimé après l’onboarding.
 
 ## Publication
 
@@ -57,10 +56,10 @@ Le dépôt est préparé pour Git et pour une publication manuelle sur Docker Hu
 Après création du compte et connexion avec `docker login` :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.1
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.2
 ```
 
-Le script publie les tags `0.5.1` et `latest` pour `linux/amd64`, sans conserver
+Le script publie les tags `0.5.2` et `latest` pour `linux/amd64`, sans conserver
 le mot de passe ou le jeton Docker Hub dans le projet.
 
 ## Vérifications

@@ -2,7 +2,7 @@
 
 FROM php:8.4.23-apache-bookworm
 
-ARG CLAIR_VERSION=0.5.1
+ARG CLAIR_VERSION=0.5.2
 
 LABEL org.opencontainers.image.title="Clair — Dépenses récurrentes" \
     org.opencontainers.image.description="Gestion privée et hors-ligne des dépenses récurrentes du foyer" \
@@ -38,8 +38,11 @@ COPY --chown=root:root public /var/www/html/public
 COPY --chown=root:root --chmod=0644 Lang.ini /var/www/html/Lang.ini
 COPY --chown=root:root --chmod=0644 scripts/generate-config.php /opt/clair/generate-config.php
 COPY --chown=root:root --chmod=0644 scripts/backup-database.php /opt/clair/backup-database.php
+COPY --chown=root:root --chmod=0644 scripts/container-start.php /opt/clair/container-start.php
+COPY --chown=root:root --chmod=0555 scripts/container-entrypoint.sh /opt/clair/container-entrypoint.sh
 
-RUN find /var/www/html -type d -exec chmod 0755 {} + \
+RUN chmod 0755 /opt/clair \
+    && find /var/www/html -type d -exec chmod 0755 {} + \
     && find /var/www/html -type f -exec chmod 0644 {} +
 
 USER clair
@@ -49,4 +52,5 @@ VOLUME ["/app/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/api/health') === false ? 1 : 0);"]
 
+ENTRYPOINT ["/opt/clair/container-entrypoint.sh"]
 CMD ["apache2-foreground"]

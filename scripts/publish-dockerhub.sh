@@ -2,13 +2,13 @@
 set -euo pipefail
 
 namespace="${DOCKERHUB_NAMESPACE:-${1:-}}"
-version="${CLAIR_VERSION:-${2:-0.5.1}}"
+version="${CLAIR_VERSION:-${2:-0.5.2}}"
 repository="${DOCKERHUB_REPOSITORY:-clair-depenses}"
 dry_run="${DRY_RUN:-false}"
 
 if [[ ! "${namespace}" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
   echo "Usage : $0 VOTRE_DOCKER_ID [VERSION]" >&2
-  echo "Exemple : $0 oliday5 0.5.1" >&2
+  echo "Exemple : $0 oliday5 0.5.2" >&2
   exit 1
 fi
 
@@ -18,7 +18,7 @@ if [[ ! "${repository}" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
 fi
 
 if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9._-]+)?$ ]]; then
-  echo "La version doit ressembler à 0.5.1 ou 0.5.1-rc1." >&2
+  echo "La version doit ressembler à 0.5.2 ou 0.5.2-rc1." >&2
   exit 1
 fi
 

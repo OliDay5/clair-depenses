@@ -9,10 +9,7 @@ La construction initiale nécessite Internet pour télécharger l’image PHP.
 L’exécution qui suit est entièrement hors-ligne.
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.1 .
-docker run --rm --entrypoint php \
-  clair-depenses:0.5.1 /opt/clair/generate-config.php > .env
-chmod 600 .env
+docker build --platform linux/amd64 -t clair-depenses:0.5.2 .
 docker compose up -d --no-build
 ```
 
@@ -26,11 +23,13 @@ docker compose logs --tail=100 clair
 Ouvrir `http://ADRESSE_IP_DU_NAS:3410`. Au premier affichage :
 
 1. choisir la langue dans la liste en haut à droite ;
-2. ouvrir localement `.env` et copier la valeur de `CLAIR_SETUP_TOKEN` ;
+2. ouvrir les journaux du conteneur et copier la valeur affichée après
+   `Code d’installation` ;
 3. saisir ce code dans Clair ;
 4. choisir le nom, l’identifiant et un mot de passe d’au moins 12 caractères
    pour le premier administrateur ;
-5. conserver `.env` hors de Git et inaccessible aux autres comptes du NAS.
+5. après la création, le code généré est automatiquement supprimé du volume et
+   devient inutilisable.
 
 Après cette étape, la page de connexion demande l’identifiant et le mot de
 passe. L’administrateur peut ajouter les autres personnes avec le bouton
@@ -44,12 +43,13 @@ Sur un PC ou Mac disposant de Docker :
 ./scripts/build-offline-bundle.sh
 ```
 
-Copier l’archive `offline/clair-depenses-0.5.1-linux-amd64.tar`, son fichier
-`.sha256`, `compose.yaml` et `.env` sur le NAS, puis :
+Copier l’archive `offline/clair-depenses-0.5.2-linux-amd64.tar`, son fichier
+`.sha256` et `compose.yaml` sur le NAS. Copier aussi `.env` uniquement si des
+réglages personnalisés sont nécessaires, puis :
 
 ```bash
-sha256sum -c clair-depenses-0.5.1-linux-amd64.tar.sha256
-docker load -i clair-depenses-0.5.1-linux-amd64.tar
+sha256sum -c clair-depenses-0.5.2-linux-amd64.tar.sha256
+docker load -i clair-depenses-0.5.2-linux-amd64.tar
 docker compose up -d --no-build
 ```
 
@@ -58,23 +58,34 @@ docker compose up -d --no-build
 Après publication de l’image, définir son nom complet dans `.env` :
 
 ```dotenv
-CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1
+CLAIR_IMAGE=docker.io/oliday5/clair-depenses:0.5.2
 ```
 
 Pour une première installation sans construction locale :
 
 ```bash
-docker pull docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1
-docker run --rm --entrypoint php \
-  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1 \
-  /opt/clair/generate-config.php \
-  docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.1 > .env
-chmod 600 .env
-docker compose up -d --no-build
+docker pull docker.io/oliday5/clair-depenses:0.5.2
+docker run -d \
+  --name clair-depenses \
+  --restart unless-stopped \
+  -p 3410:8080 \
+  -v clair-depenses-data:/app/data \
+  docker.io/oliday5/clair-depenses:0.5.2
+docker logs clair-depenses
 ```
 
-La valeur `CLAIR_IMAGE` permet au même `compose.yaml` d’utiliser l’image locale
-ou celle publiée sur Docker Hub.
+Dans l’interface Docker d’UGREEN, les réglages équivalents sont :
+
+- image `oliday5/clair-depenses:0.5.2` ;
+- port hôte `3410` vers le port conteneur `8080` ;
+- volume persistant `clair-depenses-data` vers `/app/data` ;
+- politique de redémarrage `unless-stopped`.
+
+Il n’est plus nécessaire de définir `CLAIR_SETUP_TOKEN` manuellement. Au
+premier démarrage sans compte, l’image génère le code dans le volume et
+l’affiche dans les journaux. Une valeur explicite reste acceptée pour les
+installations automatisées. La valeur `CLAIR_IMAGE` permet au même
+`compose.yaml` d’utiliser l’image locale ou celle publiée sur Docker Hub.
 
 ## Volume et permissions
 
@@ -93,8 +104,10 @@ mot de passe n’a pas le même format.
 Suivre [la migration vers les comptes individuels](08_MIGRATION_USERS.md).
 L’ancien mot de passe est conservé et devient celui du compte `admin`.
 
-## Mise à jour depuis 0.4
+## Mise à jour depuis 0.4 ou 0.5
 
-Sauvegarder d’abord le volume, construire ou charger l’image 0.5, remplacer le
-tag de l’image dans `compose.yaml`, puis relancer le service. La version 0.5 ne
-modifie pas le schéma SQLite : les comptes, sessions et dépenses sont conservés.
+Sauvegarder d’abord le volume, charger l’image 0.5.2, remplacer le tag de
+l’image dans `compose.yaml`, puis recréer le conteneur sans supprimer le volume.
+La version 0.5.2 ne modifie pas le schéma SQLite : les comptes, sessions et
+dépenses sont conservés. Si aucun compte n’existe encore, le nouveau code
+d’installation apparaît dans les journaux au redémarrage.

@@ -27,12 +27,17 @@ appareils sont sûrs.
 
 ## Configuration
 
-`.env` contient le code aléatoire de première installation et les réglages
-d’exploitation. Le code n’est accepté que tant qu’aucun compte n’existe.
-Une ancienne installation peut aussi conserver temporairement
-`APP_PASSWORD_HASH_B64` pour la migration automatique. Le fichier doit rester
-hors de Git, avoir des droits `600` et être conservé dans une sauvegarde
-chiffrée. Ne jamais activer `DEV_NO_AUTH` en production.
+Le code de première installation n’est accepté que tant qu’aucun compte
+n’existe. Si `CLAIR_SETUP_TOKEN` n’est pas fourni, le conteneur génère un secret
+aléatoire dans `/app/data/.clair-setup-token`, lui applique les droits `600` et
+l’affiche dans les journaux Docker accessibles à l’administrateur du NAS. Le
+fichier est supprimé immédiatement après la création du premier compte.
+
+Une valeur explicite de `CLAIR_SETUP_TOKEN` reste prioritaire. Lorsqu’un fichier
+`.env` est utilisé, il doit rester hors de Git, avoir des droits `600` et être
+conservé dans une sauvegarde chiffrée. Une ancienne installation peut aussi
+conserver temporairement `APP_PASSWORD_HASH_B64` pour la migration automatique.
+Ne jamais activer `DEV_NO_AUTH` en production.
 
 ## Droits
 

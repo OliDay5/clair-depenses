@@ -6,6 +6,31 @@ Toutes les évolutions significatives du projet sont consignées ici.
 
 Aucune modification pour le moment.
 
+## 0.5.2 — 29 juillet 2026
+
+### Corrigé
+
+- génération automatique d’un code de première installation lorsqu’un
+  conteneur est créé sans `CLAIR_SETUP_TOKEN` ;
+- affichage du code dans les journaux Docker pour les déploiements directs
+  depuis l’interface UGREEN ;
+- suppression du code généré après la création du premier administrateur.
+
+### Sécurité et compatibilité
+
+- code aléatoire de 256 bits conservé dans le volume avec des droits `600` ;
+- priorité conservée pour un `CLAIR_SETUP_TOKEN` fourni explicitement ;
+- aucune modification du schéma SQLite et conservation des volumes existants ;
+- documentation de l’installation Docker Hub et de l’onboarding mise à jour
+  dans les six langues.
+
+### Validation
+
+- tests unitaires du cycle génération, lecture, priorité et suppression du
+  code d’installation ;
+- premier démarrage sans variable d’environnement testé dans l’image
+  `linux/amd64`.
+
 ## 0.5.1 — 29 juillet 2026
 
 ### Corrigé

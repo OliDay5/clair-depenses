@@ -90,6 +90,11 @@ if ($path === '/api/setup' && $method === 'POST') {
             $input['displayName'],
             clair_hash_password($input['password'])
         );
+        if (!clair_clear_generated_setup_token()) {
+            error_log(
+                'Le code généré de première installation n’a pas pu être supprimé.'
+            );
+        }
         $database->clearLoginAttempts($clientKey);
         clair_open_session($user);
         clair_json_response([

@@ -74,6 +74,16 @@ function removeDirectory(string $path): void
     rmdir($path);
 }
 
+/** @param string|false $previousValue */
+function restoreEnvironment(string $name, $previousValue): void
+{
+    if ($previousValue === false) {
+        putenv($name);
+        return;
+    }
+    putenv($name . '=' . $previousValue);
+}
+
 /** @return array<string, mixed> */
 function sampleExpense(array $overrides = []): array
 {
@@ -90,6 +100,59 @@ function sampleExpense(array $overrides = []): array
         'notes' => '',
     ], $overrides);
 }
+
+test('Docker génère et protège le code de première installation', static function (): void {
+    $directory = temporaryDirectory();
+    $previousDataDirectory = getenv('DATA_DIR');
+    $previousConfiguredToken = getenv('CLAIR_SETUP_TOKEN');
+
+    try {
+        putenv('DATA_DIR=' . $directory);
+        putenv('CLAIR_SETUP_TOKEN');
+
+        assertSameValue(null, clair_setup_token());
+        $token = clair_ensure_setup_token();
+        assertTrue(strlen($token) >= 24, 'Le code généré est trop court.');
+        assertSameValue($token, clair_setup_token());
+
+        $path = clair_generated_setup_token_path();
+        assertTrue(is_file($path), 'Le code généré n’est pas conservé dans le volume.');
+        clearstatcache(true, $path);
+        assertSameValue(
+            0600,
+            ((int) fileperms($path)) & 0777,
+            'Le fichier du code doit être limité à son propriétaire.'
+        );
+        assertTrue(
+            clair_clear_generated_setup_token(),
+            'Le code généré ne peut pas être supprimé après l’onboarding.'
+        );
+        assertSameValue(null, clair_setup_token());
+    } finally {
+        restoreEnvironment('DATA_DIR', $previousDataDirectory);
+        restoreEnvironment('CLAIR_SETUP_TOKEN', $previousConfiguredToken);
+    }
+});
+
+test('un code fourni par le NAS reste prioritaire', static function (): void {
+    $directory = temporaryDirectory();
+    $previousDataDirectory = getenv('DATA_DIR');
+    $previousConfiguredToken = getenv('CLAIR_SETUP_TOKEN');
+    $configuredToken = str_repeat('a', 32);
+
+    try {
+        putenv('DATA_DIR=' . $directory);
+        putenv('CLAIR_SETUP_TOKEN=' . $configuredToken);
+        assertSameValue($configuredToken, clair_ensure_setup_token());
+        assertTrue(
+            !file_exists(clair_generated_setup_token_path()),
+            'Un code ne doit pas être généré quand le NAS en fournit déjà un.'
+        );
+    } finally {
+        restoreEnvironment('DATA_DIR', $previousDataDirectory);
+        restoreEnvironment('CLAIR_SETUP_TOKEN', $previousConfiguredToken);
+    }
+});
 
 test('les montants restent calculés en centimes entiers', static function (): void {
     $expense = sampleExpense([
@@ -452,6 +515,11 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Les métadonnées OCI de l’image manquent.'
     );
     assertTrue(strpos($dockerfile, 'user clair') !== false, 'Le conteneur ne descend pas ses privilèges.');
+    assertTrue(
+        strpos($dockerfile, 'container-entrypoint.sh') !== false &&
+        strpos($dockerfile, 'entrypoint ["/opt/clair/container-entrypoint.sh"]') !== false,
+        'Le premier démarrage automatique manque dans l’image.'
+    );
     assertTrue(strpos($compose, 'read_only: true') !== false, 'Le système de fichiers doit rester en lecture seule.');
     assertTrue(strpos($compose, 'mem_limit: 192m') !== false, 'La limite mémoire légère manque.');
     assertTrue(
@@ -459,7 +527,7 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Le code de première installation n’est pas transmis au conteneur.'
     );
     assertTrue(
-        strpos($compose, '${clair_image:-clair-depenses:0.5.1}') !== false,
+        strpos($compose, '${clair_image:-clair-depenses:0.5.2}') !== false,
         'Le nom d’image Docker doit être configurable.'
     );
     assertTrue(

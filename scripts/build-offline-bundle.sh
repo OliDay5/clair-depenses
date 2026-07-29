@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version="${1:-0.5.1}"
+version="${1:-0.5.2}"
 image="clair-depenses:${version}"
 archive="offline/clair-depenses-${version}-linux-amd64.tar"
 

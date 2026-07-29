@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 const CLAIR_SESSION_DURATION = 1209600;
+const CLAIR_GENERATED_SETUP_TOKEN_FILE = '.clair-setup-token';
 
 function clair_start_session(): void
 {
@@ -168,18 +169,92 @@ function clair_legacy_password_hash(): ?string
     return $hash;
 }
 
-function clair_setup_token(): ?string
+function clair_validate_setup_token_value(string $token): string
 {
-    $token = clair_env('CLAIR_SETUP_TOKEN');
-    if ($token === null) {
-        return null;
-    }
     if (strlen($token) < 24) {
         throw new RuntimeException(
             'CLAIR_SETUP_TOKEN doit contenir au moins 24 caractères.'
         );
     }
     return $token;
+}
+
+function clair_generated_setup_token_path(): string
+{
+    return clair_data_directory() . DIRECTORY_SEPARATOR .
+        CLAIR_GENERATED_SETUP_TOKEN_FILE;
+}
+
+function clair_setup_token(): ?string
+{
+    $configured = clair_env('CLAIR_SETUP_TOKEN');
+    if ($configured !== null) {
+        return clair_validate_setup_token_value($configured);
+    }
+
+    $path = clair_generated_setup_token_path();
+    if (!is_file($path)) {
+        return null;
+    }
+
+    $stored = file_get_contents($path);
+    if (!is_string($stored)) {
+        throw new RuntimeException(
+            'Le code de première installation ne peut pas être lu.'
+        );
+    }
+
+    @chmod($path, 0600);
+    return clair_validate_setup_token_value(trim($stored));
+}
+
+function clair_ensure_setup_token(): string
+{
+    $existing = clair_setup_token();
+    if ($existing !== null) {
+        return $existing;
+    }
+
+    $directory = clair_data_directory();
+    if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        throw new RuntimeException(
+            'Le dossier du code de première installation ne peut pas être créé.'
+        );
+    }
+    @chmod($directory, 0700);
+
+    $token = rtrim(
+        strtr(base64_encode(random_bytes(32)), '+/', '-_'),
+        '='
+    );
+    $path = clair_generated_setup_token_path();
+    $temporaryPath = $path . '.tmp-' . bin2hex(random_bytes(6));
+
+    try {
+        if (file_put_contents($temporaryPath, $token . "\n", LOCK_EX) === false) {
+            throw new RuntimeException(
+                'Le code de première installation ne peut pas être enregistré.'
+            );
+        }
+        @chmod($temporaryPath, 0600);
+        if (!rename($temporaryPath, $path)) {
+            throw new RuntimeException(
+                'Le code de première installation ne peut pas être activé.'
+            );
+        }
+        @chmod($path, 0600);
+    } catch (Throwable $error) {
+        @unlink($temporaryPath);
+        throw $error;
+    }
+
+    return $token;
+}
+
+function clair_clear_generated_setup_token(): bool
+{
+    $path = clair_generated_setup_token_path();
+    return !is_file($path) || @unlink($path);
 }
 
 function clair_verify_setup_token(string $received): bool

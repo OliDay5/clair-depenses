@@ -71,7 +71,7 @@ fichier PHP ou JavaScript n’est à modifier. Le code de section accepte de 2 �
 find src public templates scripts tests -name '*.php' -print0 |
   xargs -0 -n1 php -l
 php tests/run.php
-docker build --platform linux/amd64 -t clair-depenses:0.5.1 .
+docker build --platform linux/amd64 -t clair-depenses:0.5.2 .
 ```
 
 Les tests comparent toutes les clés de chaque section au catalogue français.
