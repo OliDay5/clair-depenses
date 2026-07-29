@@ -6,6 +6,33 @@ Toutes les évolutions significatives du projet sont consignées ici.
 
 Aucune modification pour le moment.
 
+## 0.5.3 — 29 juillet 2026
+
+### Amélioré
+
+- réécriture du code de première installation dans le journal courant à
+  chaque ouverture de l’onboarding ;
+- bouton multilingue permettant de réafficher le code à la demande lorsque
+  l’interface du NAS masque les premières lignes du journal ;
+- commande de secours documentée pour lire le code depuis le terminal du
+  conteneur sans modifier les données.
+
+### Sécurité et compatibilité
+
+- le code d’installation n’est jamais transmis au navigateur par le bouton ;
+- action de réaffichage protégée par origine identique et jeton CSRF ;
+- absence volontaire du code dans les journaux lorsqu’il provient de
+  `CLAIR_SETUP_TOKEN` ;
+- publication Docker Hub multiarchitecture pour `linux/amd64` et
+  `linux/arm64` ;
+- aucune modification du schéma SQLite ni des données existantes.
+
+### Validation
+
+- tests du réaffichage du code généré et de la confidentialité du code fourni ;
+- onboarding et suppression du code vérifiés dans l’image de production ;
+- construction des images Docker `linux/amd64` et `linux/arm64`.
+
 ## 0.5.2 — 29 juillet 2026
 
 ### Corrigé

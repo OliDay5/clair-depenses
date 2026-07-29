@@ -67,10 +67,12 @@ style, API ou télémétrie distante n’est nécessaire.
 Au premier démarrage, le navigateur crée le premier administrateur après
 vérification d’un secret local. L’image utilise `CLAIR_SETUP_TOKEN` lorsqu’il
 est fourni ; sinon elle génère un code aléatoire dans le volume, le protège avec
-des droits `600` et l’affiche dans les journaux du conteneur. Le fichier généré
-est supprimé dès la création du premier compte. Les comptes sont ensuite
-conservés dans SQLite. Une session contient uniquement l’identifiant du compte,
-sa version de session, son expiration et le jeton CSRF.
+des droits `600` et l’affiche dans les journaux du conteneur. L’onboarding peut
+réécrire ce code dans le journal courant, à l’ouverture de la page ou à la
+demande, sans jamais le renvoyer dans une réponse HTTP. Le fichier généré est
+supprimé dès la création du premier compte. Les comptes sont ensuite conservés
+dans SQLite. Une session contient uniquement l’identifiant du compte, sa
+version de session, son expiration et le jeton CSRF.
 
 Chaque requête authentifiée recharge le compte depuis SQLite. La désactivation,
 le changement de rôle ou de mot de passe et l’action « fermer les sessions »

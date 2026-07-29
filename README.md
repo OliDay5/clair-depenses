@@ -24,6 +24,7 @@ Clair est conçu en Belgique francophone, et fier de l’être 🇧🇪
 - sélecteur compact par drapeaux, changement instantané et ajout simple d’une
   langue dans `Lang.ini` ;
 - base SQLite locale compatible avec la version 0.1 ;
+- réaffichage à la demande du code d’installation dans les journaux Docker ;
 - interface responsive sans CDN, police distante ni API externe.
 
 ## Démarrage local
@@ -40,7 +41,7 @@ Ouvrir ensuite `http://localhost:3000`. Le contournement d’authentification
 ## Démarrage Docker
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.2 .
+docker build --platform linux/amd64 -t clair-depenses:0.5.3 .
 docker compose up -d --no-build
 docker compose logs --tail=100 clair
 ```
@@ -48,7 +49,9 @@ docker compose logs --tail=100 clair
 Ouvrir ensuite `http://ADRESSE_DU_NAS:3410`, saisir le code indiqué sous
 `CLAIR — PREMIÈRE INSTALLATION` dans les journaux, puis créer le premier compte
 administrateur. Si `CLAIR_SETUP_TOKEN` n’est pas fourni, l’image génère ce code
-dans le volume avec des droits `600`. Il est supprimé après l’onboarding.
+dans le volume avec des droits `600`. Si le journal du NAS masque le démarrage,
+le bouton « Réafficher le code dans le journal » l’y écrit de nouveau, sans le
+transmettre au navigateur. Il est supprimé après l’onboarding.
 
 ## Publication
 
@@ -56,11 +59,12 @@ Le dépôt est préparé pour Git et pour une publication manuelle sur Docker Hu
 Après création du compte et connexion avec `docker login` :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.2
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
 ```
 
-Le script publie les tags `0.5.2` et `latest` pour `linux/amd64`, sans conserver
-le mot de passe ou le jeton Docker Hub dans le projet.
+Le script publie les tags `0.5.3` et `latest` pour `linux/amd64` et
+`linux/arm64`, sans conserver le mot de passe ou le jeton Docker Hub dans le
+projet.
 
 ## Vérifications
 

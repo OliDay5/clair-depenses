@@ -16,25 +16,16 @@ try {
         exit(0);
     }
 
-    $configuredToken = clair_env('CLAIR_SETUP_TOKEN');
-    $setupToken = clair_ensure_setup_token();
-    if ($configuredToken !== null) {
+    clair_ensure_setup_token();
+    try {
+        clair_log_setup_token_for_operator();
+    } catch (Throwable $error) {
         fwrite(
             STDERR,
-            "Clair : le code d’installation fourni dans CLAIR_SETUP_TOKEN est actif.\n"
+            'Clair : le code existe dans /app/data/.clair-setup-token, ' .
+            "mais le journal ne peut pas l’afficher.\n"
         );
-        exit(0);
     }
-
-    fwrite(
-        STDERR,
-        "\n============================================================\n" .
-        "CLAIR — PREMIÈRE INSTALLATION\n" .
-        "Code d’installation : {$setupToken}\n" .
-        "Copiez ce code dans la page d’accueil de Clair.\n" .
-        "Il devient inutilisable après la création du premier compte.\n" .
-        "============================================================\n\n"
-    );
 } catch (Throwable $error) {
     fwrite(
         STDERR,

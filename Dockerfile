@@ -2,7 +2,7 @@
 
 FROM php:8.4.23-apache-bookworm
 
-ARG CLAIR_VERSION=0.5.2
+ARG CLAIR_VERSION=0.5.3
 
 LABEL org.opencontainers.image.title="Clair — Dépenses récurrentes" \
     org.opencontainers.image.description="Gestion privée et hors-ligne des dépenses récurrentes du foyer" \

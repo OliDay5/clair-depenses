@@ -391,6 +391,34 @@ a {
   font-size: 0.68rem;
 }
 
+.setup-code-tools {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 2px 0 4px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(247, 248, 250, 0.82);
+}
+
+.setup-code-tools .secondary-button {
+  width: 100%;
+}
+
+.setup-code-tools .field-help {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-code-status {
+  margin: 0;
+  color: #337347;
+  font-size: 0.75rem;
+  font-weight: 620;
+  line-height: 1.45;
+}
+
 .setup-blocked {
   padding: 17px;
   border: 1px solid #f0d6db;

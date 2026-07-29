@@ -257,6 +257,61 @@ function clair_clear_generated_setup_token(): bool
     return !is_file($path) || @unlink($path);
 }
 
+/**
+ * Réécrit le code généré dans les journaux accessibles à l’administrateur
+ * Docker, sans jamais le transmettre au navigateur.
+ *
+ * @param callable(string): void|null $writer
+ * @return string generated, configured ou missing
+ */
+function clair_log_setup_token_for_operator(?callable $writer = null): string
+{
+    $writer = $writer ?? 'clair_write_operator_log';
+
+    if (clair_env('CLAIR_SETUP_TOKEN') !== null) {
+        $writer(
+            "Clair : utilisez la valeur CLAIR_SETUP_TOKEN configurée dans Docker.\n"
+        );
+        return 'configured';
+    }
+
+    $token = clair_setup_token();
+    if ($token === null) {
+        return 'missing';
+    }
+
+    $writer(
+        "\n============================================================\n" .
+        "CLAIR — PREMIÈRE INSTALLATION\n" .
+        "Code d’installation : {$token}\n" .
+        "Copiez ce code dans la page d’accueil de Clair.\n" .
+        "Il devient inutilisable après la création du premier compte.\n" .
+        "============================================================\n\n"
+    );
+    return 'generated';
+}
+
+function clair_write_operator_log(string $message): void
+{
+    $stream = @fopen('php://stderr', 'wb');
+    if (!is_resource($stream)) {
+        throw new RuntimeException(
+            'Le journal du conteneur ne peut pas être ouvert.'
+        );
+    }
+
+    try {
+        $written = fwrite($stream, $message);
+        if ($written === false || $written !== strlen($message)) {
+            throw new RuntimeException(
+                'Le code de première installation ne peut pas être écrit dans le journal.'
+            );
+        }
+    } finally {
+        fclose($stream);
+    }
+}
+
 function clair_verify_setup_token(string $received): bool
 {
     $expected = clair_setup_token();
