@@ -1,0 +1,46 @@
+services:
+  clair:
+    image: ${CLAIR_IMAGE:-clair-depenses:0.5.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: clair-depenses
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: ${TZ:-Europe/Brussels}
+      CLAIR_SETUP_TOKEN: ${CLAIR_SETUP_TOKEN:-}
+      APP_PASSWORD_HASH_B64: ${APP_PASSWORD_HASH_B64:-}
+      APP_SECURE_COOKIE: ${APP_SECURE_COOKIE:-false}
+      APP_TRUST_PROXY: ${APP_TRUST_PROXY:-false}
+      DATA_DIR: /app/data
+    ports:
+      - "${APP_PORT:-3410}:8080"
+    volumes:
+      - clair-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/run/apache2:size=4m,mode=1777
+      - /var/lock/apache2:size=4m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 192m
+    cpus: 1.0
+    healthcheck:
+      test:
+        - CMD
+        - php
+        - -r
+        - "exit(@file_get_contents('http://127.0.0.1:8080/api/health') === false ? 1 : 0);"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  clair-data:
+    name: clair-depenses-data

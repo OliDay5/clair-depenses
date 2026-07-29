@@ -1,0 +1,15 @@
+# Données locales et sauvegardes
+/data/
+/backups/
+
+# Paquets Docker générés
+/offline/
+
+# Configuration locale
+.env
+.env.local
+
+# Fichiers générés par les outils et le système
+*.log
+.DS_Store
+.next/

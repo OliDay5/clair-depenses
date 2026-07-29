@@ -1,0 +1,90 @@
+# Clair — dépenses récurrentes du foyer
+
+Clair inventorie les dépenses récurrentes d’un ménage, les ramène à un coût
+mensuel comparable et projette les échéances à 3, 6, 12 ou 24 mois. La version
+0.5 est une application monolithique en PHP natif avec SQLite, livrée dans un
+seul conteneur. Elle fonctionne sans Internet une fois l’image installée.
+
+Clair est conçu en Belgique francophone, et fier de l’être 🇧🇪
+
+## Fonctions
+
+- ajout, modification, désactivation et suppression d’une dépense ;
+- fréquences en jours, semaines, mois ou années ;
+- coût mensuel moyen et projection annuelle ;
+- calendrier de trésorerie à 3, 6, 12 et 24 mois ;
+- jour habituel de prélèvement et chronologie d’un mois standard ;
+- prochaines échéances à 30 jours ;
+- recherche, simulateur temporaire et export JSON ;
+- premier démarrage guidé et compte administrateur local ;
+- comptes individuels avec rôles administrateur, membre et lecture seule ;
+- sessions révocables, protection CSRF et limitation des connexions ;
+- interface et onboarding en français, anglais britannique, espagnol,
+  portugais, italien et néerlandais ;
+- sélecteur compact par drapeaux, changement instantané et ajout simple d’une
+  langue dans `Lang.ini` ;
+- base SQLite locale compatible avec la version 0.1 ;
+- interface responsive sans CDN, police distante ni API externe.
+
+## Démarrage local
+
+Prérequis : PHP 7.4 ou supérieur avec `pdo_sqlite`.
+
+```bash
+DEV_NO_AUTH=true php -S 127.0.0.1:3000 -t public public/router.php
+```
+
+Ouvrir ensuite `http://localhost:3000`. Le contournement d’authentification
+`DEV_NO_AUTH` ne doit jamais être configuré dans Docker.
+
+## Démarrage Docker
+
+```bash
+docker build --platform linux/amd64 -t clair-depenses:0.5.0 .
+docker run --rm --entrypoint php \
+  clair-depenses:0.5.0 /opt/clair/generate-config.php > .env
+chmod 600 .env
+docker compose up -d --no-build
+```
+
+Ouvrir ensuite `http://ADRESSE_DU_NAS:3410`, saisir le
+`CLAIR_SETUP_TOKEN` indiqué dans `.env`, puis créer le premier compte
+administrateur. Le mot de passe n’est jamais écrit dans `.env`.
+
+## Publication
+
+Le dépôt est préparé pour Git et pour une publication manuelle sur Docker Hub.
+Après création du compte et connexion avec `docker login` :
+
+```bash
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.0
+```
+
+Le script publie les tags `0.5.0` et `latest` pour `linux/amd64`, sans conserver
+le mot de passe ou le jeton Docker Hub dans le projet.
+
+## Vérifications
+
+```bash
+php tests/run.php
+docker compose config
+docker compose logs -f clair
+```
+
+## Documentation
+
+- [Vision et périmètre](docs/00_VISION.md)
+- [Architecture PHP/SQLite](docs/01_ARCHITECTURE.md)
+- [Modèle de données](docs/02_MODELE_DONNEES.md)
+- [Sécurité](docs/03_SECURITE.md)
+- [Installation UGREEN](docs/04_INSTALLATION_NAS_UGREEN.md)
+- [Mode hors-ligne et sauvegarde](docs/05_HORS_LIGNE_ET_SAUVEGARDE.md)
+- [Migration depuis la version 0.1](docs/06_MIGRATION_PHP.md)
+- [Migration du jour de prélèvement](docs/07_MIGRATION_PAYMENT_DAY.md)
+- [Migration vers les comptes individuels](docs/08_MIGRATION_USERS.md)
+- [Langues et traduction](docs/09_LANGUES.md)
+- [Maintenance du répertoire](docs/10_MAINTENANCE.md)
+- [Git et publication Docker Hub](docs/11_GIT_ET_DOCKERHUB.md)
+- [Étapes à venir](docs/ROADMAP.md)
+
+Les décisions et évolutions sont consignées dans [CHANGELOG.md](CHANGELOG.md).

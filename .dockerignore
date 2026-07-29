@@ -1,0 +1,12 @@
+.git
+tests
+docs
+data
+backups
+offline
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.next
