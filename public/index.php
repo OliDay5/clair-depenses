@@ -54,6 +54,37 @@ try {
     exit;
 }
 
+if ($path === '/api/setup/log-code' && $method === 'POST') {
+    clair_require_same_origin();
+    clair_require_csrf();
+    if ($database->hasUsers()) {
+        clair_json_response(
+            ['error' => clair_t('error_setup_exists')],
+            409
+        );
+    }
+
+    try {
+        $mode = clair_log_setup_token_for_operator();
+        if ($mode === 'missing') {
+            clair_json_response(
+                ['error' => clair_t('error_setup_config')],
+                503
+            );
+        }
+        clair_json_response(['ok' => true, 'mode' => $mode]);
+    } catch (RuntimeException $error) {
+        error_log(
+            'Réaffichage du code d’installation impossible : ' .
+            $error->getMessage()
+        );
+        clair_json_response(
+            ['error' => clair_t('error_setup_config')],
+            503
+        );
+    }
+}
+
 if ($path === '/api/setup' && $method === 'POST') {
     clair_require_same_origin();
     if ($database->hasUsers()) {
@@ -379,6 +410,17 @@ if ($path === '/' && $method === 'GET') {
         } catch (RuntimeException $error) {
             $setupAvailable = false;
         }
+        if ($setupAvailable) {
+            try {
+                clair_log_setup_token_for_operator();
+            } catch (RuntimeException $error) {
+                error_log(
+                    'Le code d’installation existe mais ne peut pas être ' .
+                    'réécrit dans le journal : ' . $error->getMessage()
+                );
+            }
+        }
+        $csrfToken = clair_csrf_token();
         require dirname(__DIR__) . '/templates/setup.php';
         exit;
     }

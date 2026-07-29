@@ -21,6 +21,7 @@
     <main
       class="login-page setup-page"
       data-i18n-state="<?= clair_h(clair_i18n_state_json()) ?>"
+      data-setup-csrf-token="<?= clair_h($csrfToken) ?>"
     >
       <div class="login-orb login-orb-one" aria-hidden="true"></div>
       <div class="login-orb login-orb-two" aria-hidden="true"></div>
@@ -60,6 +61,27 @@
               <span data-i18n="setup_token_help_after"><?= clair_h(clair_t('setup_token_help_after')) ?></span>
               <code>CLAIR_SETUP_TOKEN</code>.
             </p>
+            <div class="setup-code-tools">
+              <button
+                class="secondary-button"
+                id="setup-log-code"
+                type="button"
+                data-i18n="setup_log_code"
+              >
+                <?= clair_h(clair_t('setup_log_code')) ?>
+              </button>
+              <p
+                class="setup-code-status"
+                id="setup-log-code-status"
+                role="status"
+                aria-live="polite"
+                hidden
+              ></p>
+              <p class="field-help">
+                <span data-i18n="setup_terminal_help"><?= clair_h(clair_t('setup_terminal_help')) ?></span>
+                <code>cat /app/data/.clair-setup-token</code>
+              </p>
+            </div>
 
             <div class="form-grid setup-grid">
               <label>

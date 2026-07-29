@@ -60,15 +60,15 @@ Docker doit fonctionner sur la machine. Remplacer `VOTRE_DOCKER_ID` par le nom
 de compte en minuscules :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.2
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
 ```
 
 Le script :
 
 1. valide le nom du compte et la version ;
-2. construit uniquement `linux/amd64`, architecture du DXP4800 Pro ;
+2. construit `linux/amd64` et `linux/arm64` pour les NAS modernes ;
 3. ajoute les métadonnées OCI de version ;
-4. publie `docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.2` ;
+4. publie `docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.3` ;
 5. publie aussi `docker.io/VOTRE_DOCKER_ID/clair-depenses:latest`.
 
 Pendant la construction, les fichiers applicatifs restent détenus par `root`
@@ -79,7 +79,7 @@ code de l’application.
 Il est possible de vérifier la commande sans construire ni publier :
 
 ```bash
-DRY_RUN=true ./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.2
+DRY_RUN=true ./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
 ```
 
 Le script ne lit et n’enregistre aucun mot de passe ou jeton. L’authentification
@@ -90,7 +90,7 @@ est entièrement gérée par `docker login`.
 Dans `.env` :
 
 ```dotenv
-CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.2
+CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.3
 ```
 
 Puis :
@@ -104,7 +104,7 @@ docker compose ps
 Pour revenir à une image locale, remettre :
 
 ```dotenv
-CLAIR_IMAGE=clair-depenses:0.5.2
+CLAIR_IMAGE=clair-depenses:0.5.3
 ```
 
 Une image publiée ne doit jamais contenir `data/`, `backups/`, `.env`, les tests,

@@ -154,6 +154,66 @@ test('un code fourni par le NAS reste prioritaire', static function (): void {
     }
 });
 
+test('le code généré peut être réécrit dans le journal à la demande', static function (): void {
+    $directory = temporaryDirectory();
+    $previousDataDirectory = getenv('DATA_DIR');
+    $previousConfiguredToken = getenv('CLAIR_SETUP_TOKEN');
+    $log = '';
+
+    try {
+        putenv('DATA_DIR=' . $directory);
+        putenv('CLAIR_SETUP_TOKEN');
+        $token = clair_ensure_setup_token();
+
+        assertSameValue(
+            'generated',
+            clair_log_setup_token_for_operator(
+                static function (string $message) use (&$log): void {
+                    $log .= $message;
+                }
+            )
+        );
+        assertTrue(
+            strpos($log, $token) !== false &&
+            strpos($log, 'PREMIÈRE INSTALLATION') !== false,
+            'Le journal doit contenir le code généré et son contexte.'
+        );
+    } finally {
+        restoreEnvironment('DATA_DIR', $previousDataDirectory);
+        restoreEnvironment('CLAIR_SETUP_TOKEN', $previousConfiguredToken);
+    }
+});
+
+test('un code configuré reste absent du journal', static function (): void {
+    $directory = temporaryDirectory();
+    $previousDataDirectory = getenv('DATA_DIR');
+    $previousConfiguredToken = getenv('CLAIR_SETUP_TOKEN');
+    $configuredToken = str_repeat('z', 32);
+    $log = '';
+
+    try {
+        putenv('DATA_DIR=' . $directory);
+        putenv('CLAIR_SETUP_TOKEN=' . $configuredToken);
+
+        assertSameValue(
+            'configured',
+            clair_log_setup_token_for_operator(
+                static function (string $message) use (&$log): void {
+                    $log .= $message;
+                }
+            )
+        );
+        assertTrue(
+            strpos($log, $configuredToken) === false &&
+            strpos($log, 'CLAIR_SETUP_TOKEN') !== false,
+            'La valeur configurée ne doit jamais être recopiée dans le journal.'
+        );
+    } finally {
+        restoreEnvironment('DATA_DIR', $previousDataDirectory);
+        restoreEnvironment('CLAIR_SETUP_TOKEN', $previousConfiguredToken);
+    }
+});
+
 test('les montants restent calculés en centimes entiers', static function (): void {
     $expense = sampleExpense([
         'amountCents' => 1200,
@@ -527,7 +587,7 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Le code de première installation n’est pas transmis au conteneur.'
     );
     assertTrue(
-        strpos($compose, '${clair_image:-clair-depenses:0.5.2}') !== false,
+        strpos($compose, '${clair_image:-clair-depenses:0.5.3}') !== false,
         'Le nom d’image Docker doit être configurable.'
     );
     assertTrue(
@@ -535,9 +595,9 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Le générateur .env doit inclure le nom de l’image.'
     );
     assertTrue(
-        strpos($publisher, '--platform linux/amd64') !== false &&
+        strpos($publisher, '--platform linux/amd64,linux/arm64') !== false &&
         strpos($publisher, '--push') !== false,
-        'Le script Docker Hub doit publier explicitement linux/amd64.'
+        'Le script Docker Hub doit publier explicitement amd64 et arm64.'
     );
     assertTrue(
         strpos($publisher, 'password') === false &&

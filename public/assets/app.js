@@ -90,6 +90,45 @@
   if (setupForm) {
     const setupError = document.querySelector("#setup-error");
     const setupButton = setupForm.querySelector('button[type="submit"]');
+    const setupHost = setupForm.closest("[data-setup-csrf-token]");
+    const setupLogButton = document.querySelector("#setup-log-code");
+    const setupLogStatus = document.querySelector("#setup-log-code-status");
+
+    setupLogButton?.addEventListener("click", async () => {
+      setupLogStatus.hidden = true;
+      setupLogButton.disabled = true;
+      setupLogButton.textContent = t("setup_log_code_loading");
+      try {
+        const response = await fetch("/api/setup/log-code", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": setupHost?.dataset.setupCsrfToken || "",
+          },
+          body: "{}",
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || t("setup_log_code_error"));
+        }
+        const messageKey =
+          data.mode === "configured"
+            ? "setup_log_code_configured"
+            : "setup_log_code_success";
+        setupLogStatus.dataset.i18n = messageKey;
+        setupLogStatus.textContent = t(messageKey);
+        setupLogStatus.hidden = false;
+      } catch (error) {
+        delete setupLogStatus.dataset.i18n;
+        setupLogStatus.textContent =
+          error instanceof Error ? error.message : t("setup_log_code_error");
+        setupLogStatus.hidden = false;
+      } finally {
+        setupLogButton.disabled = false;
+        setupLogButton.textContent = t("setup_log_code");
+      }
+    });
 
     setupForm.addEventListener("submit", async (event) => {
       event.preventDefault();
