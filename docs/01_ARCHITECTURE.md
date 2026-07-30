@@ -2,7 +2,7 @@
 
 ## Vue d’ensemble
 
-Clair 0.5 reste monolithique et utilise un seul conteneur.
+Clair 0.6 reste monolithique et utilise un seul conteneur.
 
 ```text
 Navigateur du foyer
@@ -28,6 +28,7 @@ public/index.php        contrôleur HTTP et API
 public/assets/          JavaScript, CSS et icône locaux
 templates/              pages PHP accessibles
 src/Auth.php            sessions, comptes, mots de passe, rôles et jetons CSRF
+src/Categories.php      catégories initiales et couleurs locales
 src/Database.php        schéma SQLite et requêtes paramétrées
 src/Finance.php         récurrences, moyennes et projections
 src/I18n.php            lecture de Lang.ini, langue active et traductions
@@ -41,7 +42,7 @@ tests/run.php           tests PHP autonomes
 ## Empreinte
 
 Node.js, Next.js, React et leurs dépendances ne sont ni compilés ni copiés dans
-l’image 0.5. Le conteneur ne contient que PHP/Apache, l’extension SQLite et le
+l’image 0.6. Le conteneur ne contient que PHP/Apache, l’extension SQLite et le
 code de Clair. Compose limite l’application à 192 Mo de mémoire et un processeur.
 
 Le volume conserve le chemin `/app/data` et l’utilisateur du conteneur garde
@@ -54,8 +55,24 @@ fréquence ; la projection déroule chaque date d’échéance réelle. Les calc
 restent indépendants de l’interface et de la base. Le jour habituel reste
 ancré : le 31 devient le dernier jour de février, puis redevient le 31 en mars.
 
+Chaque mois projeté conserve aussi son total par catégorie. L’interface empile
+ces montants dans la barre mensuelle, avec la couleur locale de la catégorie,
+et expose chaque segment à la souris, au toucher et au clavier.
+
+Le budget mensuel complet additionne la moyenne mensuelle de toutes les
+dépenses actives. La réserve mensuelle est le sous-total des échéances dont
+l’intervalle dépasse un mois : le montant de chaque échéance est divisé par son
+intervalle normalisé. Une dépense annuelle de 1 200 € demande ainsi une réserve
+de 100 € par mois. Ces calculs sont partagés entre le rendu initial PHP et
+l’interface JavaScript.
+
 La chronologie du mois standard ne montre que les dépenses actives qui reviennent
 chaque mois. Les autres fréquences restent dans les projections datées.
+
+La ventilation par catégorie additionne la moyenne mensuelle des dépenses
+actives. Les catégories sont conservées dans SQLite. Une suppression ne modifie
+pas les dépenses historiques : leur ancienne valeur devient une catégorie
+manquante, signalée explicitement dans l’interface.
 
 ## Réseau
 

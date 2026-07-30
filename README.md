@@ -2,7 +2,7 @@
 
 Clair inventorie les dépenses récurrentes d’un ménage, les ramène à un coût
 mensuel comparable et projette les échéances à 3, 6, 12 ou 24 mois. La version
-0.5 est une application monolithique en PHP natif avec SQLite, livrée dans un
+0.6 est une application monolithique en PHP natif avec SQLite, livrée dans un
 seul conteneur. Elle fonctionne sans Internet une fois l’image installée.
 
 Clair est conçu en Belgique francophone, et fier de l’être 🇧🇪
@@ -11,10 +11,13 @@ Clair est conçu en Belgique francophone, et fier de l’être 🇧🇪
 
 - ajout, modification, désactivation et suppression d’une dépense ;
 - fréquences en jours, semaines, mois ou années ;
+- budget mensuel complet et réserve mensuelle pour financer les échéances
+  trimestrielles, annuelles ou autrement espacées ;
 - coût mensuel moyen et projection annuelle ;
-- calendrier de trésorerie à 3, 6, 12 et 24 mois ;
+- calendrier de trésorerie à 3, 6, 12 et 24 mois, ventilé par catégorie ;
 - jour habituel de prélèvement et chronologie d’un mois standard ;
 - prochaines échéances à 30 jours ;
+- catégories personnalisables par l’administrateur et ventilation mensuelle ;
 - recherche, simulateur temporaire et export JSON ;
 - premier démarrage guidé et compte administrateur local ;
 - comptes individuels avec rôles administrateur, membre et lecture seule ;
@@ -41,7 +44,7 @@ Ouvrir ensuite `http://localhost:3000`. Le contournement d’authentification
 ## Démarrage Docker
 
 ```bash
-docker build --platform linux/amd64 -t clair-depenses:0.5.3 .
+docker build --platform linux/amd64 -t clair-depenses:0.6.0 .
 docker compose up -d --no-build
 docker compose logs --tail=100 clair
 ```
@@ -53,16 +56,20 @@ dans le volume avec des droits `600`. Si le journal du NAS masque le démarrage,
 le bouton « Réafficher le code dans le journal » l’y écrit de nouveau, sans le
 transmettre au navigateur. Il est supprimé après l’onboarding.
 
+Les données sont stockées dans le volume nommé `clair-depenses-data`. Une mise
+à jour doit recréer le conteneur en conservant ce volume. Ne jamais utiliser
+`docker compose down -v` sans sauvegarde vérifiée.
+
 ## Publication
 
 Le dépôt est préparé pour Git et pour une publication manuelle sur Docker Hub.
 Après création du compte et connexion avec `docker login` :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.6.0
 ```
 
-Le script publie les tags `0.5.3` et `latest` pour `linux/amd64` et
+Le script publie les tags `0.6.0` et `latest` pour `linux/amd64` et
 `linux/arm64`, sans conserver le mot de passe ou le jeton Docker Hub dans le
 projet.
 
@@ -88,6 +95,9 @@ docker compose logs -f clair
 - [Langues et traduction](docs/09_LANGUES.md)
 - [Maintenance du répertoire](docs/10_MAINTENANCE.md)
 - [Git et publication Docker Hub](docs/11_GIT_ET_DOCKERHUB.md)
+- [Migration des catégories personnalisables](docs/12_MIGRATION_CATEGORIES.md)
+- [Mensualisation et réserve](docs/13_MENSUALISATION.md)
+- [Présentation prête pour Docker Hub](DOCKERHUB.md)
 - [Étapes à venir](docs/ROADMAP.md)
 
 Les décisions et évolutions sont consignées dans [CHANGELOG.md](CHANGELOG.md).

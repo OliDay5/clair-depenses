@@ -60,7 +60,7 @@ Docker doit fonctionner sur la machine. Remplacer `VOTRE_DOCKER_ID` par le nom
 de compte en minuscules :
 
 ```bash
-./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
+./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.6.0
 ```
 
 Le script :
@@ -68,7 +68,7 @@ Le script :
 1. valide le nom du compte et la version ;
 2. construit `linux/amd64` et `linux/arm64` pour les NAS modernes ;
 3. ajoute les métadonnées OCI de version ;
-4. publie `docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.3` ;
+4. publie `docker.io/VOTRE_DOCKER_ID/clair-depenses:0.6.0` ;
 5. publie aussi `docker.io/VOTRE_DOCKER_ID/clair-depenses:latest`.
 
 Pendant la construction, les fichiers applicatifs restent détenus par `root`
@@ -79,18 +79,32 @@ code de l’application.
 Il est possible de vérifier la commande sans construire ni publier :
 
 ```bash
-DRY_RUN=true ./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.5.3
+DRY_RUN=true ./scripts/publish-dockerhub.sh VOTRE_DOCKER_ID 0.6.0
 ```
 
 Le script ne lit et n’enregistre aucun mot de passe ou jeton. L’authentification
 est entièrement gérée par `docker login`.
+
+## Présentation du dépôt Docker Hub
+
+Le fichier racine `DOCKERHUB.md` est la source de la présentation Docker Hub.
+Il contient la description du projet, un `compose.yaml` autonome, la procédure
+de première installation, la mise à jour sans perte de données et les
+avertissements de sécurité. Après chaque version :
+
+1. copier son contenu dans « Repository overview » sur Docker Hub ;
+2. vérifier que le tag stable cité correspond à la version publiée ;
+3. conserver l’avertissement sur `clair-depenses-data` et
+   `docker compose down -v` ;
+4. vérifier que `linux/amd64` apparaît dans le manifeste, même si
+   `linux/arm64` est également publié.
 
 ## Utiliser l’image publiée
 
 Dans `.env` :
 
 ```dotenv
-CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.5.3
+CLAIR_IMAGE=docker.io/VOTRE_DOCKER_ID/clair-depenses:0.6.0
 ```
 
 Puis :
@@ -104,7 +118,7 @@ docker compose ps
 Pour revenir à une image locale, remettre :
 
 ```dotenv
-CLAIR_IMAGE=clair-depenses:0.5.3
+CLAIR_IMAGE=clair-depenses:0.6.0
 ```
 
 Une image publiée ne doit jamais contenir `data/`, `backups/`, `.env`, les tests,

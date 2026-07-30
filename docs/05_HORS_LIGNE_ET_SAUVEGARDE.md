@@ -16,9 +16,9 @@ Le générateur de configuration et les six catalogues de `Lang.ini` sont
 
 ## Export logique
 
-Le bouton d’export produit un JSON lisible de toutes les dépenses. Cet export
-est recommandé avant une mise à jour, mais ne remplace pas encore une
-sauvegarde SQLite car l’import n’est pas disponible.
+Le bouton d’export produit un JSON lisible de toutes les dépenses et des
+catégories. Cet export est recommandé avant une mise à jour, mais ne remplace
+pas encore une sauvegarde SQLite car l’import n’est pas disponible.
 
 ## Sauvegarde physique cohérente
 

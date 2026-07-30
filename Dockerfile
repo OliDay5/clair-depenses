@@ -2,12 +2,14 @@
 
 FROM php:8.4.23-apache-bookworm
 
-ARG CLAIR_VERSION=0.5.3
+ARG CLAIR_VERSION=0.6.0
 
 LABEL org.opencontainers.image.title="Clair — Dépenses récurrentes" \
     org.opencontainers.image.description="Gestion privée et hors-ligne des dépenses récurrentes du foyer" \
     org.opencontainers.image.version="${CLAIR_VERSION}" \
-    org.opencontainers.image.vendor="Clair — Belgique francophone"
+    org.opencontainers.image.vendor="Clair — Belgique francophone" \
+    org.opencontainers.image.source="https://github.com/OliDay5/clair-depenses" \
+    org.opencontainers.image.documentation="https://github.com/OliDay5/clair-depenses#readme"
 
 ENV APACHE_RUN_USER=clair \
     APACHE_RUN_GROUP=clair \

@@ -3,24 +3,6 @@
 declare(strict_types=1);
 
 /** @return array<int, string> */
-function clair_categories(): array
-{
-    return [
-        'Banque',
-        'Streaming',
-        'Web & cloud',
-        'Télécom',
-        'Énergie',
-        'Assurance',
-        'Maison',
-        'Transport',
-        'Santé',
-        'Loisirs',
-        'Autre',
-    ];
-}
-
-/** @return array<int, string> */
 function clair_user_roles(): array
 {
     return ['admin', 'member', 'viewer'];
@@ -164,9 +146,37 @@ function clair_validate_user_account($value, bool $creating): array
 }
 
 /** @param mixed $value
+ *  @return array{name: string, color: string}
+ */
+function clair_validate_category($value): array
+{
+    if (!is_array($value)) {
+        throw new InvalidArgumentException(clair_t('error_data_invalid'));
+    }
+
+    $name = is_string($value['name'] ?? null)
+        ? trim($value['name'])
+        : '';
+    $color = is_string($value['color'] ?? null)
+        ? strtoupper(trim($value['color']))
+        : '';
+    $nameLength = clair_utf8_length($name);
+
+    if ($nameLength < 1 || $nameLength > 80) {
+        throw new InvalidArgumentException(clair_t('error_category_name'));
+    }
+    if (preg_match('/^#[0-9A-F]{6}$/', $color) !== 1) {
+        throw new InvalidArgumentException(clair_t('error_category_color'));
+    }
+
+    return ['name' => $name, 'color' => $color];
+}
+
+/** @param mixed $value
+ *  @param array<int, string>|null $allowedCategories
  *  @return array<string, mixed>
  */
-function clair_validate_expense($value): array
+function clair_validate_expense($value, ?array $allowedCategories = null): array
 {
     if (!is_array($value)) {
         throw new InvalidArgumentException(clair_t('error_data_invalid'));
@@ -189,7 +199,11 @@ function clair_validate_expense($value): array
     if (
         clair_utf8_length($category) < 1 ||
         clair_utf8_length($category) > 80 ||
-        !in_array($category, clair_categories(), true)
+        !in_array(
+            $category,
+            $allowedCategories ?? clair_categories(),
+            true
+        )
     ) {
         throw new InvalidArgumentException(clair_t('error_category'));
     }

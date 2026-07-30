@@ -1,6 +1,6 @@
 services:
   clair:
-    image: ${CLAIR_IMAGE:-clair-depenses:0.5.3}
+    image: ${CLAIR_IMAGE:-clair-depenses:0.6.0}
     build:
       context: .
       dockerfile: Dockerfile

@@ -49,6 +49,18 @@ Statut : **réalisé**.
 - catalogue unique `Lang.ini`, extensible sans dépendance ;
 - formats régionaux des dates, montants et libellés de récurrence.
 
+## Budget et catégories 0.6
+
+Statut : **réalisé**.
+
+- catégories initiales étendues pour le foyer et l’activité complémentaire ;
+- ajout, renommage, couleur et suppression par l’administrateur ;
+- conservation des dépenses lorsqu’une catégorie est supprimée ;
+- ventilation des dépenses actives selon leur moyenne mensuelle ;
+- prévisions mensuelles empilées selon les couleurs des catégories ;
+- budget mensuel complet et réserve à constituer pour chaque échéance espacée ;
+- confirmations temporaires qui disparaissent automatiquement.
+
 ## Prochaine étape — fiabilisation
 
 - filtres par catégorie et état ;
@@ -59,7 +71,6 @@ Statut : **réalisé**.
 
 ## Analyse et scénarios
 
-- graphiques par catégorie ;
 - historique des hausses de prix ;
 - comparaisons de scénarios ;
 - budgets par catégorie et attribution des dépenses aux membres.

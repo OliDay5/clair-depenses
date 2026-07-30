@@ -218,29 +218,20 @@
     expenses: Array.isArray(initialState.expenses)
       ? initialState.expenses
       : [],
+    categories: Array.isArray(initialState.categories)
+      ? initialState.categories
+      : [],
     csrfToken: String(initialState.csrfToken || ""),
     horizon: Number(initialState.horizon) || 12,
     currentUser: initialState.currentUser || null,
     canEditExpenses: Boolean(initialState.canEditExpenses),
+    canManageCategories: Boolean(initialState.canManageCategories),
     canManageUsers: Boolean(initialState.canManageUsers),
     users: [],
     search: "",
   };
 
   const DAYS_PER_MONTH = 365.2425 / 12;
-  const categoryColors = {
-    Banque: "#6656d9",
-    Streaming: "#ee5d75",
-    "Web & cloud": "#2d8cff",
-    Télécom: "#16a29a",
-    Énergie: "#efa934",
-    Assurance: "#7d6fe5",
-    Maison: "#54a66d",
-    Transport: "#e57d3d",
-    Santé: "#ef6aa6",
-    Loisirs: "#4d97c8",
-    Autre: "#8b93a1",
-  };
   const categoryKeys = {
     Banque: "category_bank",
     Streaming: "category_streaming",
@@ -249,9 +240,14 @@
     Énergie: "category_energy",
     Assurance: "category_insurance",
     Maison: "category_home",
+    Appartement: "category_apartment",
     Transport: "category_transport",
     Santé: "category_health",
+    Mutuelle: "category_mutual",
+    Enfants: "category_children",
+    Sport: "category_sport",
     Loisirs: "category_leisure",
+    "Indépendant complémentaire": "category_side_business",
     Autre: "category_other",
   };
 
@@ -266,6 +262,16 @@
     forecastTotalLabel: document.querySelector("#forecast-total-label"),
     forecastTotal: document.querySelector("#forecast-total"),
     forecastContent: document.querySelector("#forecast-content"),
+    categoryBreakdownContent: document.querySelector(
+      "#category-breakdown-content",
+    ),
+    categoryBreakdownTotal: document.querySelector(
+      "#category-breakdown-total",
+    ),
+    reserveFullTotal: document.querySelector("#reserve-full-total"),
+    reserveRegular: document.querySelector("#reserve-regular"),
+    reserveTotal: document.querySelector("#reserve-total"),
+    reserveContent: document.querySelector("#reserve-content"),
     timelineContent: document.querySelector("#monthly-timeline-content"),
     lateMonthTotal: document.querySelector("#late-month-total"),
     expensesContent: document.querySelector("#expenses-content"),
@@ -298,6 +304,15 @@
     endDate: document.querySelector("#expense-end-date"),
     notes: document.querySelector("#expense-notes"),
     active: document.querySelector("#expense-active"),
+    categoriesModal: document.querySelector("#categories-modal"),
+    categoriesList: document.querySelector("#categories-list"),
+    categoryForm: document.querySelector("#category-form"),
+    categoryFormEyebrow: document.querySelector("#category-form-eyebrow"),
+    categoryFormTitle: document.querySelector("#category-form-title"),
+    categoryFormError: document.querySelector("#category-form-error"),
+    categoryId: document.querySelector("#category-id"),
+    categoryName: document.querySelector("#category-name"),
+    categoryColor: document.querySelector("#category-color"),
     usersModal: document.querySelector("#users-modal"),
     usersList: document.querySelector("#users-list"),
     userForm: document.querySelector("#user-form"),
@@ -317,7 +332,9 @@
   };
 
   let modalTrigger = null;
+  let categoriesModalTrigger = null;
   let usersModalTrigger = null;
+  let noticeTimer = null;
 
   function escapeHtml(value) {
     return String(value)
@@ -341,7 +358,16 @@
     return Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100)) : 0;
   }
 
+  function findCategory(category) {
+    return state.categories.find((item) => item.name === category) || null;
+  }
+
+  function categoryColor(category) {
+    return findCategory(category)?.color || "#C9344D";
+  }
+
   function categoryLabel(category) {
+    if (!findCategory(category)) return t("uncategorized");
     return categoryKeys[category] ? t(categoryKeys[category]) : category;
   }
 
@@ -352,18 +378,40 @@
     return t(`frequency_every_n_${unit}s`, { count });
   }
 
-  function monthlyAverageCents(expense) {
-    let monthsPerPayment;
+  function paymentIntervalMonths(expense) {
     if (expense.frequencyUnit === "day") {
-      monthsPerPayment = expense.frequencyCount / DAYS_PER_MONTH;
-    } else if (expense.frequencyUnit === "week") {
-      monthsPerPayment = (expense.frequencyCount * 7) / DAYS_PER_MONTH;
-    } else if (expense.frequencyUnit === "month") {
-      monthsPerPayment = expense.frequencyCount;
-    } else {
-      monthsPerPayment = expense.frequencyCount * 12;
+      return expense.frequencyCount / DAYS_PER_MONTH;
     }
-    return Math.round(expense.amountCents / monthsPerPayment);
+    if (expense.frequencyUnit === "week") {
+      return (expense.frequencyCount * 7) / DAYS_PER_MONTH;
+    }
+    if (expense.frequencyUnit === "month") {
+      return expense.frequencyCount;
+    }
+    return expense.frequencyCount * 12;
+  }
+
+  function monthlyAverageCents(expense) {
+    return Math.round(
+      expense.amountCents / paymentIntervalMonths(expense),
+    );
+  }
+
+  function monthlyReserveItems() {
+    return state.expenses
+      .filter(
+        (expense) =>
+          expense.active && paymentIntervalMonths(expense) > 1.000001,
+      )
+      .map((expense) => ({
+        ...expense,
+        monthlyReserveCents: monthlyAverageCents(expense),
+      }))
+      .sort(
+        (left, right) =>
+          right.monthlyReserveCents - left.monthlyReserveCents ||
+          String(left.nextDueDate).localeCompare(String(right.nextDueDate)),
+      );
   }
 
   function parseIsoDate(value) {
@@ -428,6 +476,7 @@
         label: formatter.format(date).replace(".", ""),
         totalCents: 0,
         occurrences: 0,
+        categoryTotals: new Map(),
       };
     });
     const byMonth = new Map(forecast.map((item) => [item.key, item]));
@@ -448,6 +497,12 @@
           if (month) {
             month.totalCents += expense.amountCents;
             month.occurrences += 1;
+            const category = String(expense.category || "");
+            month.categoryTotals.set(
+              category,
+              (month.categoryTotals.get(category) || 0) +
+                expense.amountCents,
+            );
           }
         }
         due = addExpenseFrequency(due, expense);
@@ -515,8 +570,205 @@
   }
 
   function showNotice(message) {
+    if (noticeTimer !== null) window.clearTimeout(noticeTimer);
     elements.notice.textContent = `${message} ×`;
     elements.notice.hidden = false;
+    noticeTimer = window.setTimeout(() => {
+      elements.notice.hidden = true;
+      noticeTimer = null;
+    }, 5000);
+  }
+
+  function hideNotice() {
+    if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+    noticeTimer = null;
+    elements.notice.hidden = true;
+  }
+
+  function monthlyBreakdownByCategory() {
+    const totals = new Map(
+      state.categories.map((category) => [
+        category.name,
+        {
+          category: category.name,
+          color: category.color,
+          totalCents: 0,
+          expenseCount: 0,
+          missing: false,
+        },
+      ]),
+    );
+    const missing = {
+      category: null,
+      color: "#C9344D",
+      totalCents: 0,
+      expenseCount: 0,
+      missing: true,
+    };
+
+    state.expenses
+      .filter((expense) => expense.active)
+      .forEach((expense) => {
+        const item = totals.get(expense.category) || missing;
+        item.totalCents += monthlyAverageCents(expense);
+        item.expenseCount += 1;
+      });
+
+    const breakdown = Array.from(totals.values()).filter(
+      (item) => item.expenseCount > 0,
+    );
+    if (missing.expenseCount > 0) breakdown.push(missing);
+    return breakdown.sort(
+      (left, right) =>
+        right.totalCents - left.totalCents ||
+        String(left.category || "").localeCompare(
+          String(right.category || ""),
+          currentLocale(),
+        ),
+    );
+  }
+
+  function renderCategoryBreakdown() {
+    const breakdown = monthlyBreakdownByCategory();
+    const total = breakdown.reduce(
+      (sum, item) => sum + item.totalCents,
+      0,
+    );
+    elements.categoryBreakdownTotal.textContent = formatMoney(total);
+    if (!breakdown.length) {
+      elements.categoryBreakdownContent.innerHTML =
+        `<p class="quiet-copy">${escapeHtml(t("category_breakdown_empty"))}</p>`;
+      return;
+    }
+
+    const max = Math.max(...breakdown.map((item) => item.totalCents), 1);
+    elements.categoryBreakdownContent.innerHTML = `
+      <div class="category-breakdown-list" role="list">
+        ${breakdown
+          .map((item) => {
+            const width = Math.max(3, (item.totalCents / max) * 100);
+            return `
+              <article
+                class="category-breakdown-row ${item.missing ? "missing" : ""}"
+                role="listitem"
+              >
+                <span
+                  class="category-dot"
+                  style="background:${escapeHtml(item.color)}"
+                ></span>
+                <strong>${escapeHtml(
+                  item.missing
+                    ? t("uncategorized")
+                    : categoryLabel(item.category),
+                )}</strong>
+                <span class="category-breakdown-amount">
+                  ${escapeHtml(formatMoney(item.totalCents))}
+                </span>
+                <span class="category-breakdown-track" aria-hidden="true">
+                  <span
+                    class="category-breakdown-bar"
+                    style="width:${width}%;background:${escapeHtml(item.color)}"
+                  ></span>
+                </span>
+              </article>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function renderMonthlyReserve(monthlyAverage) {
+    const items = monthlyReserveItems();
+    const reserveTotal = items.reduce(
+      (sum, expense) => sum + expense.monthlyReserveCents,
+      0,
+    );
+    const dateFormatter = new Intl.DateTimeFormat(currentLocale(), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
+
+    elements.reserveFullTotal.textContent = formatMoney(monthlyAverage);
+    elements.reserveRegular.textContent = formatMoney(
+      Math.max(0, monthlyAverage - reserveTotal),
+    );
+    elements.reserveTotal.textContent = formatMoney(reserveTotal);
+
+    if (!items.length) {
+      elements.reserveContent.innerHTML =
+        `<p class="quiet-copy">${escapeHtml(t("reserve_empty"))}</p>`;
+      return;
+    }
+
+    elements.reserveContent.innerHTML = `
+      <div class="reserve-list" role="list">
+        ${items
+          .map((expense) => {
+            const category = findCategory(expense.category);
+            return `
+              <article class="reserve-row" role="listitem">
+                <span
+                  class="category-dot"
+                  style="background:${escapeHtml(categoryColor(expense.category))}"
+                ></span>
+                <div class="reserve-row-copy">
+                  <strong>${escapeHtml(expense.name)}</strong>
+                  <span class="${category ? "" : "missing-category"}">
+                    ${escapeHtml(categoryLabel(expense.category))} ·
+                    ${escapeHtml(
+                      frequencyLabel(
+                        expense.frequencyCount,
+                        expense.frequencyUnit,
+                      ),
+                    )}
+                  </span>
+                  <small>
+                    ${escapeHtml(
+                      t("reserve_due", {
+                        amount: formatMoney(expense.amountCents),
+                        date: dateFormatter.format(
+                          parseIsoDate(expense.nextDueDate),
+                        ),
+                      }),
+                    )}
+                  </small>
+                </div>
+                <div class="reserve-row-amount">
+                  <strong>${escapeHtml(
+                    formatMoney(expense.monthlyReserveCents),
+                  )}</strong>
+                  <span>${escapeHtml(t("reserve_per_month"))}</span>
+                </div>
+              </article>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function forecastCategorySegments(month) {
+    const totals =
+      month.categoryTotals instanceof Map
+        ? month.categoryTotals
+        : new Map(Object.entries(month.categoryTotals || {}));
+    const segments = state.categories
+      .map((category) => ({
+        label: categoryLabel(category.name),
+        color: category.color,
+        totalCents: Number(totals.get(category.name)) || 0,
+      }))
+      .filter((segment) => segment.totalCents > 0);
+    const missingTotal = Array.from(totals.entries()).reduce(
+      (sum, [name, totalCents]) =>
+        findCategory(name) ? sum : sum + Number(totalCents || 0),
+      0,
+    );
+    if (missingTotal > 0) {
+      segments.push({
+        label: t("uncategorized"),
+        color: "#C9344D",
+        totalCents: missingTotal,
+      });
+    }
+    return segments;
   }
 
   function renderOverview() {
@@ -560,7 +812,9 @@
     });
     elements.forecastTotal.textContent = formatMoney(horizonTotal);
 
+    renderMonthlyReserve(monthlyAverage);
     renderForecast();
+    renderCategoryBreakdown();
     renderMonthlyTimeline();
     renderUpcoming(upcoming);
     renderSimulation(monthlyAverage);
@@ -590,29 +844,121 @@
     }
 
     elements.forecastContent.innerHTML = `
-      <div class="forecast-chart" role="img" aria-label="${escapeHtml(
+      <div class="forecast-chart" role="list" aria-label="${escapeHtml(
         t("forecast_chart_label"),
       )}">
         ${forecast
           .map((month) => {
-            const height = Math.max(
-              5,
-              (month.totalCents / maxForecast) * 100,
-            );
+            const height = month.totalCents
+              ? Math.max(5, (month.totalCents / maxForecast) * 100)
+              : 0;
             const value = month.totalCents
               ? formatMoney(month.totalCents).replace(",00", "")
               : "—";
+            const segments = forecastCategorySegments(month);
             return `
-              <div class="chart-column">
+              <div class="chart-column" role="listitem">
                 <span class="chart-value">${escapeHtml(value)}</span>
                 <div class="chart-track">
-                  <div class="chart-bar" style="height:${height}%"></div>
+                  <div class="chart-bar" style="height:${height}%">
+                    ${segments
+                      .map((segment) => {
+                        const share = month.totalCents
+                          ? (segment.totalCents / month.totalCents) * 100
+                          : 0;
+                        const amount = formatMoney(segment.totalCents);
+                        const accessibleLabel = `${segment.label} — ${amount} — ${month.label}`;
+                        return `
+                          <button
+                            class="chart-segment"
+                            type="button"
+                            style="--segment-height:${share}%;background:${escapeHtml(segment.color)}"
+                            data-tooltip-category="${escapeHtml(segment.label)}"
+                            data-tooltip-amount="${segment.totalCents}"
+                            data-tooltip-month="${escapeHtml(month.label)}"
+                            data-tooltip-color="${escapeHtml(segment.color)}"
+                            aria-label="${escapeHtml(accessibleLabel)}"
+                          ></button>`;
+                      })
+                      .join("")}
+                  </div>
                 </div>
                 <span class="chart-label">${escapeHtml(month.label)}</span>
               </div>`;
           })
           .join("")}
-      </div>`;
+      </div>
+      <div
+        class="forecast-tooltip"
+        id="forecast-tooltip"
+        role="tooltip"
+        hidden
+      ></div>`;
+  }
+
+  function hideForecastTooltip(force = false) {
+    const tooltip = elements.forecastContent.querySelector(
+      "#forecast-tooltip",
+    );
+    if (!tooltip || (!force && tooltip.dataset.pinned === "true")) {
+      return;
+    }
+    tooltip.hidden = true;
+    tooltip.dataset.pinned = "false";
+  }
+
+  function showForecastTooltip(
+    segment,
+    anchorX,
+    anchorY,
+    preferAbove = false,
+    pinned = false,
+  ) {
+    const tooltip = elements.forecastContent.querySelector(
+      "#forecast-tooltip",
+    );
+    if (!tooltip) return;
+    const totalCents = Number(segment.dataset.tooltipAmount);
+    const category = segment.dataset.tooltipCategory || "";
+    const month = segment.dataset.tooltipMonth || "";
+    const color = segment.dataset.tooltipColor || "#8B93A1";
+    tooltip.innerHTML = `
+      <span class="forecast-tooltip-category">
+        <span
+          class="category-dot"
+          style="background:${escapeHtml(color)}"
+          aria-hidden="true"
+        ></span>
+        <strong>${escapeHtml(category)}</strong>
+      </span>
+      <strong class="forecast-tooltip-amount">
+        ${escapeHtml(formatMoney(Number.isFinite(totalCents) ? totalCents : 0))}
+      </strong>
+      <small>${escapeHtml(month)}</small>`;
+    tooltip.dataset.pinned = pinned ? "true" : "false";
+    tooltip.style.left = "0px";
+    tooltip.style.top = "0px";
+    tooltip.hidden = false;
+
+    const bounds = tooltip.getBoundingClientRect();
+    const margin = 10;
+    let left = anchorX + 14;
+    let top = preferAbove
+      ? anchorY - bounds.height - 14
+      : anchorY + 14;
+    if (!preferAbove && top + bounds.height > window.innerHeight - margin) {
+      top = anchorY - bounds.height - 14;
+    }
+    left = Math.min(
+      Math.max(margin, left),
+      window.innerWidth - bounds.width - margin,
+    );
+    top = Math.min(
+      Math.max(margin, top),
+      window.innerHeight - bounds.height - margin,
+    );
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
   }
 
   function renderMonthlyTimeline() {
@@ -698,13 +1044,13 @@
                 <span class="timeline-day">${expense.paymentDay}</span>
                 <span
                   class="category-dot"
-                  style="background:${
-                    categoryColors[expense.category] || categoryColors.Autre
-                  }"
+                  style="background:${categoryColor(expense.category)}"
                 ></span>
                 <span class="timeline-payment-name">
                   <strong>${escapeHtml(expense.name)}</strong>
-                  <small>${escapeHtml(categoryLabel(expense.category))}</small>
+                  <small class="${findCategory(expense.category) ? "" : "missing-category"}">
+                    ${escapeHtml(categoryLabel(expense.category))}
+                  </small>
                 </span>
                 <strong>${escapeHtml(formatMoney(expense.amountCents))}</strong>
               </article>`,
@@ -757,12 +1103,14 @@
             <article class="expense-row ${expense.active ? "" : "inactive"}">
               <span
                 class="category-dot"
-                style="background:${categoryColors[expense.category] || categoryColors.Autre}"
+                style="background:${categoryColor(expense.category)}"
               ></span>
               <div class="expense-name">
                 <strong>${escapeHtml(expense.name)}</strong>
                 <span>
-                  ${escapeHtml(categoryLabel(expense.category))} ·
+                  <span class="${findCategory(expense.category) ? "" : "missing-category"}">
+                    ${escapeHtml(categoryLabel(expense.category))}
+                  </span> ·
                   ${escapeHtml(
                     frequencyLabel(
                       expense.frequencyCount,
@@ -875,9 +1223,33 @@
       `+ ${formatMoney(simulatedHorizon)}`;
   }
 
+  function defaultCategoryName() {
+    return (
+      state.categories.find((category) => category.name === "Streaming")
+        ?.name ||
+      state.categories[0]?.name ||
+      ""
+    );
+  }
+
+  function renderCategoryOptions(selectedName = elements.category.value) {
+    elements.category.innerHTML = `
+      <option value="" disabled>${escapeHtml(t("uncategorized"))}</option>
+      ${state.categories
+        .map(
+          (category) => `
+            <option value="${escapeHtml(category.name)}">
+              ${escapeHtml(categoryLabel(category.name))}
+            </option>`,
+        )
+        .join("")}`;
+    elements.category.value = findCategory(selectedName) ? selectedName : "";
+  }
+
   function renderAll() {
     renderOverview();
     renderExpenses();
+    renderCategoryOptions();
     document.querySelectorAll("[data-horizon]").forEach((button) => {
       button.textContent = t("months_count", {
         count: Number(button.dataset.horizon),
@@ -935,7 +1307,9 @@
     elements.amount.value = expense
       ? (expense.amountCents / 100).toFixed(2).replace(".", ",")
       : "";
-    elements.category.value = expense ? expense.category : "Streaming";
+    renderCategoryOptions(
+      expense ? expense.category : defaultCategoryName(),
+    );
     elements.frequencyCount.value = expense
       ? String(expense.frequencyCount)
       : "1";
@@ -976,6 +1350,135 @@
       );
       renderAll();
       showNotice(t("expense_deleted"));
+    } catch (error) {
+      showNotice(
+        error instanceof Error ? error.message : t("delete_impossible"),
+      );
+    }
+  }
+
+  function categoryUsageCount(name) {
+    return state.expenses.filter((expense) => expense.category === name).length;
+  }
+
+  function renderCategories() {
+    if (!elements.categoriesList) return;
+    elements.categoriesList.innerHTML = state.categories
+      .map((category) => {
+        const usageCount = categoryUsageCount(category.name);
+        return `
+          <article class="category-row">
+            <span
+              class="category-color-preview"
+              style="background:${escapeHtml(category.color)}"
+              aria-hidden="true"
+            ></span>
+            <span class="category-identity">
+              <strong>${escapeHtml(categoryLabel(category.name))}</strong>
+              <small>${escapeHtml(
+                t(
+                  usageCount === 1
+                    ? "category_usage_one"
+                    : "category_usage_many",
+                  { count: usageCount },
+                ),
+              )}</small>
+            </span>
+            <span class="category-actions">
+              <button
+                type="button"
+                data-action="edit-category"
+                data-id="${escapeHtml(category.id)}"
+              >${escapeHtml(t("edit"))}</button>
+              <button
+                type="button"
+                class="danger-link"
+                data-action="delete-category"
+                data-id="${escapeHtml(category.id)}"
+              >${escapeHtml(t("delete"))}</button>
+            </span>
+          </article>`;
+      })
+      .join("");
+  }
+
+  function resetCategoryForm(focus = false) {
+    if (!elements.categoryForm) return;
+    elements.categoryForm.reset();
+    elements.categoryId.value = "";
+    elements.categoryColor.value = "#6758D9";
+    elements.categoryFormError.hidden = true;
+    elements.categoryFormEyebrow.textContent = t("new_category");
+    elements.categoryFormTitle.textContent = t("add_category");
+    if (focus) elements.categoryName.focus();
+  }
+
+  function editCategory(category, trigger) {
+    if (!elements.categoryForm) return;
+    categoriesModalTrigger = trigger || categoriesModalTrigger;
+    elements.categoryForm.reset();
+    elements.categoryId.value = category.id;
+    elements.categoryName.value = category.name;
+    elements.categoryColor.value = category.color;
+    elements.categoryFormError.hidden = true;
+    elements.categoryFormEyebrow.textContent = t("edit_category");
+    elements.categoryFormTitle.textContent = categoryLabel(category.name);
+    elements.categoryName.focus();
+  }
+
+  async function openCategoriesModal(trigger) {
+    if (!state.canManageCategories || !elements.categoriesModal) return;
+    categoriesModalTrigger = trigger || document.activeElement;
+    elements.categoriesModal.hidden = false;
+    document.body.classList.add("modal-open");
+    resetCategoryForm();
+    try {
+      const data = await apiRequest("/api/categories");
+      state.categories = Array.isArray(data.categories)
+        ? data.categories
+        : state.categories;
+      renderAll();
+      renderCategories();
+      elements.categoriesModal.querySelector(".close-button")?.focus();
+    } catch (error) {
+      elements.categoriesList.innerHTML = `<p class="form-error">${escapeHtml(
+        error instanceof Error ? error.message : t("loading_impossible"),
+      )}</p>`;
+    }
+  }
+
+  function closeCategoriesModal() {
+    if (!elements.categoriesModal) return;
+    elements.categoriesModal.hidden = true;
+    document.body.classList.remove("modal-open");
+    if (categoriesModalTrigger instanceof HTMLElement) {
+      categoriesModalTrigger.focus();
+    }
+  }
+
+  async function deleteCategory(category) {
+    const usageCount = categoryUsageCount(category.name);
+    if (
+      !window.confirm(
+        t("category_delete_confirm", {
+          name: categoryLabel(category.name),
+          count: usageCount,
+        }),
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiRequest(`/api/categories/${category.id}`, {
+        method: "DELETE",
+      });
+      state.categories = state.categories.filter(
+        (item) => item.id !== category.id,
+      );
+      if (elements.categoryId.value === category.id) resetCategoryForm();
+      renderAll();
+      renderCategories();
+      showNotice(t("category_deleted"));
     } catch (error) {
       showNotice(
         error instanceof Error ? error.message : t("delete_impossible"),
@@ -1153,10 +1656,83 @@
     }
   }
 
+  elements.forecastContent.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    const segment =
+      event.target instanceof Element
+        ? event.target.closest(".chart-segment")
+        : null;
+    if (
+      !(segment instanceof HTMLElement) ||
+      !elements.forecastContent.contains(segment)
+    ) {
+      hideForecastTooltip();
+      return;
+    }
+    showForecastTooltip(segment, event.clientX, event.clientY);
+  });
+
+  elements.forecastContent.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "touch") return;
+    const segment =
+      event.target instanceof Element
+        ? event.target.closest(".chart-segment")
+        : null;
+    if (!(segment instanceof HTMLElement)) return;
+    const bounds = segment.getBoundingClientRect();
+    showForecastTooltip(
+      segment,
+      bounds.left + bounds.width / 2,
+      bounds.top,
+      true,
+      true,
+    );
+  });
+
+  elements.forecastContent.addEventListener("pointerleave", () => {
+    hideForecastTooltip();
+  });
+
+  elements.forecastContent.addEventListener("focusin", (event) => {
+    const segment =
+      event.target instanceof Element
+        ? event.target.closest(".chart-segment")
+        : null;
+    if (!(segment instanceof HTMLElement)) return;
+    const bounds = segment.getBoundingClientRect();
+    showForecastTooltip(
+      segment,
+      bounds.left + bounds.width / 2,
+      bounds.top,
+      true,
+    );
+  });
+
+  elements.forecastContent.addEventListener("focusout", (event) => {
+    const next =
+      event.relatedTarget instanceof Element
+        ? event.relatedTarget.closest(".chart-segment")
+        : null;
+    if (!next) hideForecastTooltip(true);
+  });
+
+  elements.forecastContent.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      hideForecastTooltip(true);
+    }
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    const segment =
+      event.target instanceof Element
+        ? event.target.closest(".chart-segment")
+        : null;
+    if (!segment) hideForecastTooltip(true);
+  });
+
   document.addEventListener("click", async (event) => {
     const target = event.target.closest("[data-action], [data-horizon]");
     if (!target) {
-      if (event.target === elements.modal) closeModal();
       if (event.target === elements.usersModal) closeUsersModal();
       return;
     }
@@ -1184,6 +1760,24 @@
         (item) => item.id === target.dataset.id,
       );
       if (expense) await deleteExpense(expense);
+    } else if (action === "manage-categories") {
+      await openCategoriesModal(target);
+    } else if (action === "close-categories") {
+      closeCategoriesModal();
+    } else if (action === "new-category") {
+      resetCategoryForm(true);
+    } else if (action === "reset-category-form") {
+      resetCategoryForm(true);
+    } else if (action === "edit-category") {
+      const category = state.categories.find(
+        (item) => item.id === target.dataset.id,
+      );
+      if (category) editCategory(category, target);
+    } else if (action === "delete-category") {
+      const category = state.categories.find(
+        (item) => item.id === target.dataset.id,
+      );
+      if (category) await deleteCategory(category);
     } else if (action === "manage-users") {
       await openUsersModal(target);
     } else if (action === "close-users") {
@@ -1213,9 +1807,7 @@
     }
   });
 
-  elements.notice.addEventListener("click", () => {
-    elements.notice.hidden = true;
-  });
+  elements.notice.addEventListener("click", hideNotice);
 
   elements.search.addEventListener("input", () => {
     state.search = elements.search.value;
@@ -1310,6 +1902,63 @@
     }
   });
 
+  elements.categoryForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    elements.categoryFormError.hidden = true;
+    const submitButton = elements.categoryForm.querySelector(
+      'button[type="submit"]',
+    );
+    submitButton.disabled = true;
+    submitButton.textContent = t("saving");
+
+    const existingId = elements.categoryId.value;
+    try {
+      const data = await apiRequest(
+        existingId ? `/api/categories/${existingId}` : "/api/categories",
+        {
+          method: existingId ? "PUT" : "POST",
+          body: JSON.stringify({
+            name: elements.categoryName.value,
+            color: elements.categoryColor.value,
+          }),
+        },
+      );
+      const index = state.categories.findIndex(
+        (category) => category.id === data.category.id,
+      );
+      if (index >= 0) {
+        state.categories[index] = data.category;
+      } else {
+        state.categories.push(data.category);
+      }
+      if (data.previousName && data.previousName !== data.category.name) {
+        state.expenses.forEach((expense) => {
+          if (expense.category === data.previousName) {
+            expense.category = data.category.name;
+          }
+        });
+      }
+      state.categories.sort(
+        (left, right) =>
+          left.position - right.position ||
+          left.name.localeCompare(right.name, currentLocale()),
+      );
+      renderAll();
+      renderCategories();
+      resetCategoryForm();
+      showNotice(
+        existingId ? t("category_updated") : t("category_added"),
+      );
+    } catch (error) {
+      elements.categoryFormError.textContent =
+        error instanceof Error ? error.message : t("save_impossible");
+      elements.categoryFormError.hidden = false;
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = t("save");
+    }
+  });
+
   elements.userForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     elements.userFormError.hidden = true;
@@ -1367,7 +2016,9 @@
 
   document.addEventListener("keydown", (event) => {
     const activeModal =
-      elements.usersModal && !elements.usersModal.hidden
+      elements.categoriesModal && !elements.categoriesModal.hidden
+        ? elements.categoriesModal
+        : elements.usersModal && !elements.usersModal.hidden
         ? elements.usersModal
         : !elements.modal.hidden
           ? elements.modal
@@ -1375,7 +2026,9 @@
     if (!activeModal) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      if (activeModal === elements.usersModal) {
+      if (activeModal === elements.categoriesModal) {
+        closeCategoriesModal();
+      } else if (activeModal === elements.usersModal) {
         closeUsersModal();
       } else {
         closeModal();
@@ -1403,6 +2056,18 @@
 
   document.addEventListener("clair:languagechange", () => {
     renderAll();
+    if (elements.categoriesModal && !elements.categoriesModal.hidden) {
+      renderCategories();
+      const category = state.categories.find(
+        (item) => item.id === elements.categoryId.value,
+      );
+      elements.categoryFormEyebrow.textContent = t(
+        category ? "edit_category" : "new_category",
+      );
+      elements.categoryFormTitle.textContent = category
+        ? categoryLabel(category.name)
+        : t("add_category");
+    }
     if (state.users.length) renderUsers();
 
     if (!elements.modal.hidden) {

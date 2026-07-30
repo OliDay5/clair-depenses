@@ -1,23 +1,62 @@
 <?php
-$categoryColors = [
-    'Banque' => '#6656d9',
-    'Streaming' => '#ee5d75',
-    'Web & cloud' => '#2d8cff',
-    'Télécom' => '#16a29a',
-    'Énergie' => '#efa934',
-    'Assurance' => '#7d6fe5',
-    'Maison' => '#54a66d',
-    'Transport' => '#e57d3d',
-    'Santé' => '#ef6aa6',
-    'Loisirs' => '#4d97c8',
-    'Autre' => '#8b93a1',
-];
+$categoryByName = [];
+foreach ($categories as $category) {
+    $categoryByName[(string) $category['name']] = $category;
+}
+$categoryMonthlyTotal = array_reduce(
+    $categoryBreakdown,
+    static function (int $sum, array $item): int {
+        return $sum + (int) $item['totalCents'];
+    },
+    0
+);
+$maxCategoryTotal = max(array_merge(
+    [1],
+    array_map(static function (array $item): int {
+        return (int) $item['totalCents'];
+    }, $categoryBreakdown)
+));
 $maxForecast = max(array_merge(
     [1],
     array_map(static function (array $month): int {
         return (int) $month['totalCents'];
     }, $forecast)
 ));
+$forecastSegmentsByMonth = [];
+foreach ($forecast as $month) {
+    $segments = [];
+    $categoryTotals = is_array($month['categoryTotals'] ?? null)
+        ? $month['categoryTotals']
+        : [];
+    foreach ($categories as $category) {
+        $name = (string) $category['name'];
+        $totalCents = (int) ($categoryTotals[$name] ?? 0);
+        if ($totalCents <= 0) {
+            continue;
+        }
+        $segments[] = [
+            'name' => $name,
+            'label' => clair_category_label($name),
+            'color' => (string) $category['color'],
+            'totalCents' => $totalCents,
+        ];
+    }
+    $missingTotal = 0;
+    foreach ($categoryTotals as $name => $totalCents) {
+        if (!isset($categoryByName[(string) $name])) {
+            $missingTotal += (int) $totalCents;
+        }
+    }
+    if ($missingTotal > 0) {
+        $segments[] = [
+            'name' => '',
+            'label' => clair_t('uncategorized'),
+            'color' => '#C9344D',
+            'totalCents' => $missingTotal,
+        ];
+    }
+    $forecastSegmentsByMonth[(string) $month['key']] = $segments;
+}
 $upcomingTotal = array_reduce(
     $nextDue,
     static function (int $sum, array $item): int {
@@ -44,10 +83,12 @@ foreach ($monthlyTimeline as $expense) {
 $stateJson = json_encode(
     [
         'expenses' => $expenses,
+        'categories' => $categories,
         'csrfToken' => $csrfToken,
         'horizon' => $horizon,
         'currentUser' => $currentUser,
         'canEditExpenses' => $canEditExpenses,
+        'canManageCategories' => $canManageCategories,
         'canManageUsers' => $canManageUsers,
     ],
     JSON_UNESCAPED_UNICODE |
@@ -98,6 +139,7 @@ $stateJson = json_encode(
         >
           <a class="active" href="#overview" data-i18n="nav_overview"><?= clair_h(clair_t('nav_overview')) ?></a>
           <a href="#monthly-timeline" data-i18n="nav_calendar"><?= clair_h(clair_t('nav_calendar')) ?></a>
+          <a href="#category-breakdown" data-i18n="nav_categories"><?= clair_h(clair_t('nav_categories')) ?></a>
           <a href="#expenses" data-i18n="nav_expenses"><?= clair_h(clair_t('nav_expenses')) ?></a>
           <a href="#simulator" data-i18n="nav_simulator"><?= clair_h(clair_t('nav_simulator')) ?></a>
         </nav>
@@ -208,6 +250,149 @@ $stateJson = json_encode(
           </article>
         </section>
 
+        <section
+          class="panel reserve-panel"
+          id="monthly-reserve"
+          aria-labelledby="monthly-reserve-title"
+        >
+          <div class="reserve-summary">
+            <p class="eyebrow" data-i18n="reserve_eyebrow"><?= clair_h(clair_t('reserve_eyebrow')) ?></p>
+            <h2 id="monthly-reserve-title" data-i18n="reserve_title"><?= clair_h(clair_t('reserve_title')) ?></h2>
+            <p class="reserve-intro" data-i18n="reserve_intro"><?= clair_h(clair_t('reserve_intro')) ?></p>
+            <div class="reserve-total-card">
+              <span data-i18n="reserve_full_budget"><?= clair_h(clair_t('reserve_full_budget')) ?></span>
+              <strong id="reserve-full-total"><?= clair_h(clair_format_money($monthlyAverage)) ?></strong>
+            </div>
+            <div class="reserve-split">
+              <article>
+                <span data-i18n="reserve_regular"><?= clair_h(clair_t('reserve_regular')) ?></span>
+                <strong id="reserve-regular"><?= clair_h(clair_format_money($regularMonthly)) ?></strong>
+              </article>
+              <article class="accent">
+                <span data-i18n="reserve_to_set_aside"><?= clair_h(clair_t('reserve_to_set_aside')) ?></span>
+                <strong id="reserve-total"><?= clair_h(clair_format_money($monthlyReserve)) ?></strong>
+              </article>
+            </div>
+          </div>
+          <div class="reserve-details">
+            <h3 data-i18n="reserve_details_title"><?= clair_h(clair_t('reserve_details_title')) ?></h3>
+            <div id="reserve-content">
+              <?php if ($monthlyReserveItems): ?>
+                <div class="reserve-list" role="list">
+                  <?php foreach ($monthlyReserveItems as $expense): ?>
+                    <?php
+                    $knownCategory = $categoryByName[
+                        (string) ($expense['category'] ?? '')
+                    ] ?? null;
+                    $categoryColor = is_array($knownCategory)
+                        ? (string) $knownCategory['color']
+                        : '#C9344D';
+                    $categoryName = is_array($knownCategory)
+                        ? clair_category_label((string) $expense['category'])
+                        : clair_t('uncategorized');
+                    ?>
+                    <article class="reserve-row" role="listitem">
+                      <span
+                        class="category-dot"
+                        style="background: <?= clair_h($categoryColor) ?>"
+                      ></span>
+                      <div class="reserve-row-copy">
+                        <strong><?= clair_h((string) $expense['name']) ?></strong>
+                        <span class="<?= is_array($knownCategory) ? '' : 'missing-category' ?>">
+                          <?= clair_h($categoryName) ?> ·
+                          <?= clair_h(clair_frequency_label(
+                              (int) $expense['frequencyCount'],
+                              (string) $expense['frequencyUnit']
+                          )) ?>
+                        </span>
+                        <small>
+                          <?= clair_h(clair_t('reserve_due', [
+                              'amount' => clair_format_money((int) $expense['amountCents']),
+                              'date' => (string) $expense['nextDueDate'],
+                          ])) ?>
+                        </small>
+                      </div>
+                      <div class="reserve-row-amount">
+                        <strong><?= clair_h(clair_format_money((int) $expense['monthlyReserveCents'])) ?></strong>
+                        <span data-i18n="reserve_per_month"><?= clair_h(clair_t('reserve_per_month')) ?></span>
+                      </div>
+                    </article>
+                  <?php endforeach; ?>
+                </div>
+              <?php else: ?>
+                <p class="quiet-copy" data-i18n="reserve_empty"><?= clair_h(clair_t('reserve_empty')) ?></p>
+              <?php endif; ?>
+            </div>
+          </div>
+        </section>
+
+        <section
+          class="panel category-breakdown-panel"
+          id="category-breakdown"
+          aria-labelledby="category-breakdown-title"
+        >
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow" data-i18n="category_breakdown_eyebrow"><?= clair_h(clair_t('category_breakdown_eyebrow')) ?></p>
+              <h2 id="category-breakdown-title" data-i18n="category_breakdown_title"><?= clair_h(clair_t('category_breakdown_title')) ?></h2>
+              <p class="timeline-intro" data-i18n="category_breakdown_intro"><?= clair_h(clair_t('category_breakdown_intro')) ?></p>
+            </div>
+            <div class="category-heading-actions">
+              <p class="panel-summary">
+                <span data-i18n="metric_monthly"><?= clair_h(clair_t('metric_monthly')) ?></span>
+                <strong id="category-breakdown-total"><?= clair_h(clair_format_money($categoryMonthlyTotal)) ?></strong>
+              </p>
+              <?php if ($canManageCategories): ?>
+                <button
+                  class="secondary-button"
+                  type="button"
+                  data-action="manage-categories"
+                  data-i18n="manage_categories"
+                ><?= clair_h(clair_t('manage_categories')) ?></button>
+              <?php endif; ?>
+            </div>
+          </div>
+          <div id="category-breakdown-content">
+            <?php if ($categoryBreakdown): ?>
+              <div class="category-breakdown-list" role="list">
+                <?php foreach ($categoryBreakdown as $item): ?>
+                  <?php
+                  $isMissing = !empty($item['missing']);
+                  $categoryLabel = $isMissing
+                      ? clair_t('uncategorized')
+                      : clair_category_label((string) $item['category']);
+                  $width = max(
+                      3,
+                      ((int) $item['totalCents'] / $maxCategoryTotal) * 100
+                  );
+                  ?>
+                  <article
+                    class="category-breakdown-row<?= $isMissing ? ' missing' : '' ?>"
+                    role="listitem"
+                  >
+                    <span
+                      class="category-dot"
+                      style="background: <?= clair_h((string) $item['color']) ?>"
+                    ></span>
+                    <strong><?= clair_h($categoryLabel) ?></strong>
+                    <span class="category-breakdown-amount">
+                      <?= clair_h(clair_format_money((int) $item['totalCents'])) ?>
+                    </span>
+                    <span class="category-breakdown-track" aria-hidden="true">
+                      <span
+                        class="category-breakdown-bar"
+                        style="width: <?= round($width, 2) ?>%; background: <?= clair_h((string) $item['color']) ?>"
+                      ></span>
+                    </span>
+                  </article>
+                <?php endforeach; ?>
+              </div>
+            <?php else: ?>
+              <p class="quiet-copy" data-i18n="category_breakdown_empty"><?= clair_h(clair_t('category_breakdown_empty')) ?></p>
+            <?php endif; ?>
+          </div>
+        </section>
+
         <section class="panel forecast-panel" aria-labelledby="forecast-title">
           <div class="panel-heading">
             <div>
@@ -223,24 +408,61 @@ $stateJson = json_encode(
             <?php if ($horizonTotal > 0): ?>
               <div
                 class="forecast-chart"
-                role="img"
+                role="list"
                 aria-label="<?= clair_h(clair_t('forecast_chart_label')) ?>"
               >
                 <?php foreach ($forecast as $month): ?>
-                  <?php $height = max(5, ((int) $month['totalCents'] / $maxForecast) * 100); ?>
-                  <div class="chart-column">
+                  <?php
+                  $monthTotal = (int) $month['totalCents'];
+                  $height = $monthTotal > 0
+                      ? max(5, ($monthTotal / $maxForecast) * 100)
+                      : 0;
+                  $segments = $forecastSegmentsByMonth[
+                      (string) $month['key']
+                  ] ?? [];
+                  ?>
+                  <div class="chart-column" role="listitem">
                     <span class="chart-value">
-                      <?= $month['totalCents']
-                          ? clair_h(str_replace(',00', '', clair_format_money((int) $month['totalCents'])))
+                      <?= $monthTotal
+                          ? clair_h(str_replace(',00', '', clair_format_money($monthTotal)))
                           : '—' ?>
                     </span>
                     <div class="chart-track">
-                      <div class="chart-bar" style="height: <?= round($height, 2) ?>%"></div>
+                      <div class="chart-bar" style="height: <?= round($height, 2) ?>%">
+                        <?php foreach ($segments as $segment): ?>
+                          <?php
+                          $share = $monthTotal > 0
+                              ? ((int) $segment['totalCents'] / $monthTotal) * 100
+                              : 0;
+                          $tooltipLabel = (string) $segment['label'] .
+                              ' — ' .
+                              clair_format_money((int) $segment['totalCents']) .
+                              ' — ' .
+                              (string) $month['label'];
+                          ?>
+                          <button
+                            class="chart-segment"
+                            type="button"
+                            style="--segment-height: <?= round($share, 4) ?>%; background: <?= clair_h((string) $segment['color']) ?>"
+                            data-tooltip-category="<?= clair_h((string) $segment['label']) ?>"
+                            data-tooltip-amount="<?= (int) $segment['totalCents'] ?>"
+                            data-tooltip-month="<?= clair_h((string) $month['label']) ?>"
+                            data-tooltip-color="<?= clair_h((string) $segment['color']) ?>"
+                            aria-label="<?= clair_h($tooltipLabel) ?>"
+                          ></button>
+                        <?php endforeach; ?>
+                      </div>
                     </div>
                     <span class="chart-label"><?= clair_h((string) $month['label']) ?></span>
                   </div>
                 <?php endforeach; ?>
               </div>
+              <div
+                class="forecast-tooltip"
+                id="forecast-tooltip"
+                role="tooltip"
+                hidden
+              ></div>
             <?php else: ?>
               <div class="empty-state">
                 <span class="empty-symbol" aria-hidden="true">+</span>
@@ -300,15 +522,28 @@ $stateJson = json_encode(
               </div>
               <div class="timeline-payments" role="list">
                 <?php foreach ($monthlyTimeline as $expense): ?>
+                  <?php
+                  $expenseCategory = $categoryByName[
+                      (string) $expense['category']
+                  ] ?? null;
+                  ?>
                   <article class="timeline-payment" role="listitem">
                     <span class="timeline-day"><?= (int) $expense['paymentDay'] ?></span>
                     <span
                       class="category-dot"
-                      style="background: <?= clair_h($categoryColors[$expense['category']] ?? $categoryColors['Autre']) ?>"
+                      style="background: <?= clair_h(
+                          (string) ($expenseCategory['color'] ?? '#C9344D')
+                      ) ?>"
                     ></span>
                     <span class="timeline-payment-name">
                       <strong><?= clair_h((string) $expense['name']) ?></strong>
-                      <small><?= clair_h(clair_category_label((string) $expense['category'])) ?></small>
+                      <small class="<?= $expenseCategory === null ? 'missing-category' : '' ?>">
+                        <?= clair_h(
+                            $expenseCategory === null
+                                ? clair_t('uncategorized')
+                                : clair_category_label((string) $expense['category'])
+                        ) ?>
+                      </small>
                     </span>
                     <strong><?= clair_h(clair_format_money((int) $expense['amountCents'])) ?></strong>
                   </article>
@@ -355,15 +590,28 @@ $stateJson = json_encode(
               <?php if ($expenses): ?>
                 <div class="expense-list">
                   <?php foreach ($expenses as $expense): ?>
+                    <?php
+                    $expenseCategory = $categoryByName[
+                        (string) $expense['category']
+                    ] ?? null;
+                    ?>
                     <article class="expense-row <?= $expense['active'] ? '' : 'inactive' ?>">
                       <span
                         class="category-dot"
-                        style="background: <?= clair_h($categoryColors[$expense['category']] ?? $categoryColors['Autre']) ?>"
+                        style="background: <?= clair_h(
+                            (string) ($expenseCategory['color'] ?? '#C9344D')
+                        ) ?>"
                       ></span>
                       <div class="expense-name">
                         <strong><?= clair_h((string) $expense['name']) ?></strong>
                         <span>
-                          <?= clair_h(clair_category_label((string) $expense['category'])) ?> ·
+                          <span class="<?= $expenseCategory === null ? 'missing-category' : '' ?>">
+                            <?= clair_h(
+                                $expenseCategory === null
+                                    ? clair_t('uncategorized')
+                                    : clair_category_label((string) $expense['category'])
+                            ) ?>
+                          </span> ·
                           <?= clair_h(clair_frequency_label(
                               (int) $expense['frequencyCount'],
                               (string) $expense['frequencyUnit']
@@ -552,14 +800,21 @@ $stateJson = json_encode(
               </label>
               <label for="expense-category">
                 <span data-i18n="category"><?= clair_h(clair_t('category')) ?></span>
-                <select id="expense-category">
-                  <?php foreach (clair_categories() as $category): ?>
+                <select id="expense-category" required>
+                  <option value="" disabled data-i18n="uncategorized">
+                    <?= clair_h(clair_t('uncategorized')) ?>
+                  </option>
+                  <?php foreach ($categories as $category): ?>
                     <option
-                      value="<?= clair_h($category) ?>"
-                      data-i18n="<?= clair_h(clair_category_translation_key($category) ?? '') ?>"
-                      <?= $category === 'Streaming' ? ' selected' : '' ?>
+                      value="<?= clair_h((string) $category['name']) ?>"
+                      data-i18n="<?= clair_h(
+                          clair_category_translation_key(
+                              (string) $category['name']
+                          ) ?? ''
+                      ) ?>"
+                      <?= $category['name'] === 'Streaming' ? ' selected' : '' ?>
                     >
-                      <?= clair_h(clair_category_label($category)) ?>
+                      <?= clair_h(clair_category_label((string) $category['name'])) ?>
                     </option>
                   <?php endforeach; ?>
                 </select>
@@ -625,6 +880,79 @@ $stateJson = json_encode(
           </form>
         </section>
       </div>
+
+      <?php if ($canManageCategories): ?>
+        <div class="modal-backdrop" id="categories-modal" role="presentation" hidden>
+          <section
+            class="expense-modal categories-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="categories-title"
+          >
+            <div class="modal-heading">
+              <div>
+                <p class="eyebrow" data-i18n="categories_eyebrow"><?= clair_h(clair_t('categories_eyebrow')) ?></p>
+                <h2 id="categories-title" data-i18n="categories_title"><?= clair_h(clair_t('categories_title')) ?></h2>
+              </div>
+              <button
+                class="close-button"
+                type="button"
+                data-action="close-categories"
+                aria-label="<?= clair_h(clair_t('close')) ?>"
+                data-i18n-aria-label="close"
+              >×</button>
+            </div>
+
+            <div class="categories-layout">
+              <section aria-labelledby="categories-list-title">
+                <div class="users-section-heading">
+                  <div>
+                    <h3 id="categories-list-title" data-i18n="categories_list_title"><?= clair_h(clair_t('categories_list_title')) ?></h3>
+                    <p data-i18n="categories_help"><?= clair_h(clair_t('categories_help')) ?></p>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    data-action="new-category"
+                    data-i18n="add"
+                  ><?= clair_h(clair_t('add')) ?></button>
+                </div>
+                <div class="category-list" id="categories-list" aria-live="polite"></div>
+              </section>
+
+              <form class="expense-form category-form" id="category-form">
+                <input type="hidden" id="category-id">
+                <div>
+                  <p class="eyebrow" id="category-form-eyebrow"><?= clair_h(clair_t('new_category')) ?></p>
+                  <h3 id="category-form-title"><?= clair_h(clair_t('add_category')) ?></h3>
+                </div>
+                <div class="form-grid">
+                  <label for="category-name">
+                    <span data-i18n="category_name"><?= clair_h(clair_t('category_name')) ?></span>
+                    <input id="category-name" maxlength="80" required>
+                  </label>
+                  <label for="category-color">
+                    <span data-i18n="category_color"><?= clair_h(clair_t('category_color')) ?></span>
+                    <input id="category-color" type="color" value="#6758D9" required>
+                  </label>
+                </div>
+                <p class="form-error" id="category-form-error" role="alert" hidden></p>
+                <div class="modal-actions">
+                  <button
+                    type="button"
+                    class="secondary-button"
+                    data-action="reset-category-form"
+                    data-i18n="cancel"
+                  ><?= clair_h(clair_t('cancel')) ?></button>
+                  <button class="primary-button" type="submit" data-i18n="save">
+                    <?= clair_h(clair_t('save')) ?>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </div>
+      <?php endif; ?>
 
       <?php if ($canManageUsers): ?>
         <div class="modal-backdrop" id="users-modal" role="presentation" hidden>

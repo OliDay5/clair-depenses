@@ -44,15 +44,20 @@ Ne jamais activer `DEV_NO_AUTH` en production.
 
 ## Droits
 
-| Rôle | Voir et exporter | Modifier les dépenses | Gérer les comptes |
-| --- | --- | --- | --- |
-| Administrateur | oui | oui | oui |
-| Membre | oui | oui | non |
-| Lecture seule | oui | non | non |
+| Rôle | Voir et exporter | Modifier les dépenses | Gérer les catégories | Gérer les comptes |
+| --- | --- | --- | --- | --- |
+| Administrateur | oui | oui | oui | oui |
+| Membre | oui | oui | non | non |
+| Lecture seule | oui | non | non | non |
 
 Le dernier administrateur actif ne peut être ni supprimé, ni désactivé, ni
 rétrogradé. Un administrateur ne peut pas supprimer son propre compte depuis
 sa session courante.
+
+La création, le renommage, la recoloration et la suppression d’une catégorie
+sont réservés à l’administrateur. Ces mutations utilisent les mêmes contrôles
+d’origine, jetons CSRF, validations serveur et requêtes préparées que les autres
+écritures.
 
 ## HTTP et HTTPS
 
