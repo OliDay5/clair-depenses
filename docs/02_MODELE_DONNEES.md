@@ -22,6 +22,23 @@ La version 0.3 ajoute `payment_day`. Au premier démarrage, la valeur des ancien
 dépenses mensuelles et annuelles est reprise depuis `next_due_date`. Cette
 migration est additive et ne change aucun montant.
 
+## Table `categories`
+
+| Champ | Type | Rôle |
+| --- | --- | --- |
+| `id` | texte UUID | identifiant stable |
+| `name` | texte unique | nom choisi par l’administrateur |
+| `color` | texte `#RRGGBB` | couleur locale de l’interface |
+| `position` | entier | ordre stable d’affichage |
+| `created_at` | date-heure ISO | création |
+| `updated_at` | date-heure ISO | dernière modification |
+
+La table est créée et remplie avec les catégories initiales au premier
+démarrage de cette évolution. Renommer une catégorie met à jour les dépenses
+qui l’utilisent dans la même transaction. La supprimer ne supprime ni ne
+modifie ces dépenses : leur valeur historique reste visible comme catégorie
+manquante. Recréer le même nom les rattache de nouveau.
+
 ## Table `login_attempts`
 
 | Champ | Type | Rôle |
@@ -59,6 +76,11 @@ Les montants restent des centimes entiers et les dates métier utilisent
 inconnues et booléens invalides. L’API vérifie aussi les catégories, longueurs
 et la cohérence de la date de fin. Pour une fréquence mensuelle ou annuelle, le
 jour habituel doit être compris entre 1 et 31.
+
+Un nom de catégorie contient de 1 à 80 caractères, est unique sans tenir compte
+de la casse et sa couleur respecte le format `#RRGGBB`. Une dépense nouvelle
+ou modifiée doit référencer une catégorie existante. Au moins une catégorie
+doit toujours rester disponible.
 
 Le nom d’utilisateur contient 3 à 40 caractères limités aux lettres sans
 accent, chiffres, point, tiret et soulignement. Le mot de passe saisi doit

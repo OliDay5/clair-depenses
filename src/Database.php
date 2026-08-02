@@ -52,6 +52,7 @@ SQL
             'CREATE INDEX IF NOT EXISTS expenses_due_date_idx
              ON expenses(active, next_due_date)'
         );
+        $this->ensureCategoriesTable();
         $this->pdo->exec(
             <<<'SQL'
 CREATE TABLE IF NOT EXISTS login_attempts (
@@ -123,6 +124,69 @@ SQL
             }
         }
         return false;
+    }
+
+    private function ensureCategoriesTable(): void
+    {
+        if ($this->hasTable('categories')) {
+            return;
+        }
+
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (!$this->hasTable('categories')) {
+                $this->pdo->exec(
+                    <<<'SQL'
+CREATE TABLE categories (
+  id TEXT PRIMARY KEY,
+  name TEXT COLLATE NOCASE NOT NULL UNIQUE
+    CHECK(length(name) BETWEEN 1 AND 80),
+  color TEXT NOT NULL
+    CHECK(length(color) = 7 AND substr(color, 1, 1) = '#'),
+  position INTEGER NOT NULL CHECK(position >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)
+SQL
+                );
+                $statement = $this->pdo->prepare(
+                    'INSERT INTO categories (
+                       id, name, color, position, created_at, updated_at
+                     ) VALUES (
+                       :id, :name, :color, :position, :created_at, :updated_at
+                     )'
+                );
+                $now = $this->nowIso();
+                foreach (
+                    clair_default_category_definitions()
+                    as $index => $category
+                ) {
+                    $statement->execute([
+                        'id' => self::uuidV4(),
+                        'name' => $category['name'],
+                        'color' => $category['color'],
+                        'position' => $index + 1,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+            }
+            $this->pdo->exec('COMMIT');
+        } catch (Throwable $error) {
+            $this->pdo->exec('ROLLBACK');
+            throw $error;
+        }
+    }
+
+    private function hasTable(string $name): bool
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT 1
+             FROM sqlite_master
+             WHERE type = 'table' AND name = :name"
+        );
+        $statement->execute(['name' => $name]);
+        return $statement->fetchColumn() !== false;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -211,6 +275,176 @@ SQL
         $statement = $this->pdo->prepare('DELETE FROM expenses WHERE id = :id');
         $statement->execute(['id' => $id]);
         return $statement->rowCount() > 0;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function listCategories(): array
+    {
+        $rows = $this->pdo
+            ->query(
+                'SELECT c.*,
+                        (
+                          SELECT COUNT(*)
+                          FROM expenses e
+                          WHERE e.category = c.name
+                        ) AS usage_count
+                 FROM categories c
+                 ORDER BY c.position ASC, c.name COLLATE NOCASE ASC'
+            )
+            ->fetchAll();
+
+        return array_map([$this, 'mapCategory'], $rows);
+    }
+
+    /** @return array<int, string> */
+    public function categoryNames(): array
+    {
+        return array_column($this->listCategories(), 'name');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findCategoryById(string $id): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT c.*,
+                    (
+                      SELECT COUNT(*)
+                      FROM expenses e
+                      WHERE e.category = c.name
+                    ) AS usage_count
+             FROM categories c
+             WHERE c.id = :id'
+        );
+        $statement->execute(['id' => $id]);
+        $row = $statement->fetch();
+
+        return $row ? $this->mapCategory($row) : null;
+    }
+
+    /** @param array{name: string, color: string} $input
+     *  @return array<string, mixed>
+     */
+    public function createCategory(array $input): array
+    {
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $count = (int) $this->pdo
+                ->query('SELECT COUNT(*) FROM categories')
+                ->fetchColumn();
+            if ($count >= 100) {
+                throw new DomainException(clair_t('error_category_limit'));
+            }
+
+            $id = self::uuidV4();
+            $now = $this->nowIso();
+            $position = (int) $this->pdo
+                ->query('SELECT COALESCE(MAX(position), 0) + 1 FROM categories')
+                ->fetchColumn();
+            $statement = $this->pdo->prepare(
+                'INSERT INTO categories (
+                   id, name, color, position, created_at, updated_at
+                 ) VALUES (
+                   :id, :name, :color, :position, :created_at, :updated_at
+                 )'
+            );
+            $statement->execute([
+                'id' => $id,
+                'name' => $input['name'],
+                'color' => $input['color'],
+                'position' => $position,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $category = $this->findCategoryById($id);
+            $this->pdo->exec('COMMIT');
+
+            if ($category === null) {
+                throw new RuntimeException(clair_t('error_category_not_found'));
+            }
+            return $category;
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->exec('ROLLBACK');
+            }
+            throw $error;
+        }
+    }
+
+    /** @param array{name: string, color: string} $input
+     *  @return array<string, mixed>|null
+     */
+    public function updateCategory(string $id, array $input): ?array
+    {
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $existing = $this->findCategoryById($id);
+            if ($existing === null) {
+                $this->pdo->exec('COMMIT');
+                return null;
+            }
+
+            $statement = $this->pdo->prepare(
+                'UPDATE categories SET
+                   name = :name,
+                   color = :color,
+                   updated_at = :updated_at
+                 WHERE id = :id'
+            );
+            $statement->execute([
+                'id' => $id,
+                'name' => $input['name'],
+                'color' => $input['color'],
+                'updated_at' => $this->nowIso(),
+            ]);
+            if ((string) $existing['name'] !== $input['name']) {
+                $expenses = $this->pdo->prepare(
+                    'UPDATE expenses
+                     SET category = :new_name, updated_at = :updated_at
+                     WHERE category = :old_name'
+                );
+                $expenses->execute([
+                    'new_name' => $input['name'],
+                    'old_name' => (string) $existing['name'],
+                    'updated_at' => $this->nowIso(),
+                ]);
+            }
+
+            $category = $this->findCategoryById($id);
+            $this->pdo->exec('COMMIT');
+            return $category;
+        } catch (Throwable $error) {
+            $this->pdo->exec('ROLLBACK');
+            throw $error;
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    public function deleteCategory(string $id): ?array
+    {
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $existing = $this->findCategoryById($id);
+            if ($existing === null) {
+                $this->pdo->exec('COMMIT');
+                return null;
+            }
+            $count = (int) $this->pdo
+                ->query('SELECT COUNT(*) FROM categories')
+                ->fetchColumn();
+            if ($count <= 1) {
+                throw new DomainException(clair_t('error_last_category'));
+            }
+
+            $statement = $this->pdo->prepare(
+                'DELETE FROM categories WHERE id = :id'
+            );
+            $statement->execute(['id' => $id]);
+            $this->pdo->exec('COMMIT');
+            return $existing;
+        } catch (Throwable $error) {
+            $this->pdo->exec('ROLLBACK');
+            throw $error;
+        }
     }
 
     public function healthCheck(): bool
@@ -586,6 +820,22 @@ SQL
         return array_merge($this->mapPublicUser($row), [
             'passwordHash' => (string) $row['password_hash'],
         ]);
+    }
+
+    /** @param array<string, mixed> $row
+     *  @return array<string, mixed>
+     */
+    private function mapCategory(array $row): array
+    {
+        return [
+            'id' => (string) $row['id'],
+            'name' => (string) $row['name'],
+            'color' => (string) $row['color'],
+            'position' => (int) $row['position'],
+            'usageCount' => (int) ($row['usage_count'] ?? 0),
+            'createdAt' => (string) $row['created_at'],
+            'updatedAt' => (string) $row['updated_at'],
+        ];
     }
 
     /** @param array<string, mixed> $row

@@ -223,6 +223,87 @@ test('les montants restent calculés en centimes entiers', static function (): v
     assertSameValue(4800, clair_annual_average_cents($expense));
 });
 
+test('la réserve mensuelle couvre les échéances espacées', static function (): void {
+    $expenses = [
+        sampleExpense([
+            'name' => 'Assurance annuelle',
+            'amountCents' => 120000,
+            'frequencyCount' => 1,
+            'frequencyUnit' => 'year',
+            'nextDueDate' => '2026-12-01',
+        ]),
+        sampleExpense([
+            'name' => 'Cotisation trimestrielle',
+            'amountCents' => 30000,
+            'frequencyCount' => 3,
+            'frequencyUnit' => 'month',
+            'nextDueDate' => '2026-09-01',
+        ]),
+        sampleExpense([
+            'name' => 'Loyer mensuel',
+            'amountCents' => 80000,
+        ]),
+        sampleExpense([
+            'name' => 'Annuel inactif',
+            'amountCents' => 240000,
+            'frequencyUnit' => 'year',
+            'active' => false,
+        ]),
+    ];
+
+    $items = clair_monthly_reserve_items($expenses);
+    assertSameValue(
+        ['Cotisation trimestrielle', 'Assurance annuelle'],
+        array_column($items, 'name')
+    );
+    assertSameValue([10000, 10000], array_column($items, 'monthlyReserveCents'));
+    assertSameValue(20000, clair_monthly_reserve_cents($expenses));
+});
+
+test('les catégories demandées sont disponibles sans doublon', static function (): void {
+    $categories = clair_categories();
+    foreach ([
+        'Appartement',
+        'Mutuelle',
+        'Enfants',
+        'Sport',
+        'Loisirs',
+        'Indépendant complémentaire',
+    ] as $category) {
+        assertTrue(
+            in_array($category, $categories, true),
+            "La catégorie {$category} manque."
+        );
+    }
+    assertSameValue(1, count(array_keys($categories, 'Loisirs', true)));
+});
+
+test('la répartition mensuelle regroupe les dépenses par catégorie', static function (): void {
+    $breakdown = clair_monthly_breakdown_by_category(
+        [
+            sampleExpense(['category' => 'Maison', 'amountCents' => 1200]),
+            sampleExpense(['category' => 'Sport', 'amountCents' => 600]),
+            sampleExpense(['category' => 'Retirée', 'amountCents' => 300]),
+            sampleExpense([
+                'category' => 'Maison',
+                'amountCents' => 900,
+                'active' => false,
+            ]),
+        ],
+        [
+            ['name' => 'Maison', 'color' => '#54A66D'],
+            ['name' => 'Sport', 'color' => '#4C8FDE'],
+        ]
+    );
+
+    assertSameValue(
+        ['Maison', 'Sport', null],
+        array_column($breakdown, 'category')
+    );
+    assertSameValue([1200, 600, 300], array_column($breakdown, 'totalCents'));
+    assertSameValue(true, $breakdown[2]['missing']);
+});
+
 test('la prévision respecte les fins de mois', static function (): void {
     $forecast = clair_build_forecast(
         [sampleExpense(['amountCents' => 100])],
@@ -230,6 +311,31 @@ test('la prévision respecte les fins de mois', static function (): void {
         new DateTimeImmutable('2026-01-01 12:00:00', new DateTimeZone('UTC'))
     );
     assertSameValue([100, 100, 100], array_column($forecast, 'totalCents'));
+});
+
+test('la prévision ventile chaque mois par catégorie', static function (): void {
+    $forecast = clair_build_forecast(
+        [
+            sampleExpense([
+                'name' => 'Loyer',
+                'category' => 'Maison',
+                'amountCents' => 80000,
+            ]),
+            sampleExpense([
+                'name' => 'Compte',
+                'category' => 'Banque',
+                'amountCents' => 500,
+            ]),
+        ],
+        1,
+        new DateTimeImmutable('2026-01-01 12:00:00', new DateTimeZone('UTC'))
+    );
+
+    assertSameValue(80500, $forecast[0]['totalCents']);
+    assertSameValue(
+        ['Maison' => 80000, 'Banque' => 500],
+        $forecast[0]['categoryTotals']
+    );
 });
 
 test('le jour habituel reste ancré après un mois court', static function (): void {
@@ -317,6 +423,31 @@ test('la validation serveur refuse les données financières ambiguës', static 
     throw new RuntimeException('Un montant transmis sous forme de texte a été accepté.');
 });
 
+test('la validation accepte uniquement les catégories administrées', static function (): void {
+    $category = clair_validate_category([
+        'name' => 'Personnel',
+        'color' => '#123ABC',
+    ]);
+    assertSameValue('Personnel', $category['name']);
+    assertSameValue(
+        'Personnel',
+        clair_validate_expense(
+            sampleExpense(['category' => 'Personnel']),
+            ['Personnel']
+        )['category']
+    );
+
+    try {
+        clair_validate_expense(
+            sampleExpense(['category' => 'Supprimée']),
+            ['Personnel']
+        );
+    } catch (InvalidArgumentException $error) {
+        return;
+    }
+    throw new RuntimeException('Une catégorie supprimée a encore été acceptée.');
+});
+
 test('les comptes et rôles sont validés côté serveur', static function (): void {
     $account = clair_validate_user_account([
         'username' => 'Olivier.Test',
@@ -362,6 +493,52 @@ test('SQLite permet le cycle créer, modifier et supprimer', static function ():
     assertSameValue(1, count($database->listExpenses()));
     assertSameValue(true, $database->deleteExpense($created['id']));
     assertSameValue([], $database->listExpenses());
+});
+
+test('SQLite permet d’administrer les catégories sans perdre les dépenses', static function (): void {
+    $database = new Database(temporaryDirectory());
+    $createdCategory = $database->createCategory(
+        clair_validate_category([
+            'name' => 'Personnel',
+            'color' => '#123ABC',
+        ])
+    );
+    $expense = $database->createExpense(
+        clair_validate_expense(
+            sampleExpense(['category' => 'Personnel']),
+            $database->categoryNames()
+        )
+    );
+    assertSameValue(1, $database->findCategoryById(
+        $createdCategory['id']
+    )['usageCount']);
+
+    $updatedCategory = $database->updateCategory(
+        $createdCategory['id'],
+        clair_validate_category([
+            'name' => 'Vie personnelle',
+            'color' => '#ABC123',
+        ])
+    );
+    assertSameValue('Vie personnelle', $updatedCategory['name']);
+    assertSameValue(
+        'Vie personnelle',
+        $database->listExpenses()[0]['category']
+    );
+
+    $deletedCategory = $database->deleteCategory($createdCategory['id']);
+    assertSameValue('Vie personnelle', $deletedCategory['name']);
+    assertSameValue(
+        'Vie personnelle',
+        $database->listExpenses()[0]['category'],
+        'La suppression d’une catégorie ne doit pas supprimer sa dépense.'
+    );
+    $breakdown = clair_monthly_breakdown_by_category(
+        $database->listExpenses(),
+        $database->listCategories()
+    );
+    assertSameValue(true, $breakdown[0]['missing']);
+    assertSameValue($expense['amountCents'], $breakdown[0]['totalCents']);
 });
 
 test('SQLite gère des comptes individuels et des sessions révocables', static function (): void {
@@ -465,6 +642,12 @@ test('une ancienne base reste lisible et reçoit la migration additive', static 
         ->fetchAll(PDO::FETCH_COLUMN);
     assertTrue(in_array('login_attempts', $tables, true), 'La migration additive manque.');
     assertTrue(in_array('users', $tables, true), 'La table des comptes manque.');
+    assertTrue(in_array('categories', $tables, true), 'La table des catégories manque.');
+    assertTrue(
+        in_array('Appartement', $database->categoryNames(), true) &&
+        in_array('Indépendant complémentaire', $database->categoryNames(), true),
+        'Les catégories initiales n’ont pas été ajoutées.'
+    );
     $columns = $check
         ->query('PRAGMA table_info(expenses)')
         ->fetchAll(PDO::FETCH_ASSOC);
@@ -499,6 +682,58 @@ test('les ressources de l’interface sont entièrement locales', static functio
             basename($file) . ' charge une ressource distante.'
         );
     }
+});
+
+test('le formulaire de dépense reste ouvert lors d’un clic sur l’arrière-plan', static function (): void {
+    $script = (string) file_get_contents(
+        dirname(__DIR__) . '/public/assets/app.js'
+    );
+
+    assertTrue(
+        strpos($script, 'event.target === elements.modal') === false,
+        'Un clic sur l’arrière-plan ferme encore le formulaire de dépense.'
+    );
+    assertTrue(
+        strpos($script, 'action === "close-modal"') !== false &&
+        strpos($script, 'event.key === "Escape"') !== false,
+        'Les fermetures explicites du formulaire doivent rester disponibles.'
+    );
+});
+
+test('les confirmations disparaissent automatiquement', static function (): void {
+    $script = (string) file_get_contents(
+        dirname(__DIR__) . '/public/assets/app.js'
+    );
+
+    assertTrue(
+        strpos($script, 'window.setTimeout') !== false &&
+        strpos($script, '}, 5000);') !== false &&
+        strpos($script, 'elements.notice.hidden = true;') !== false,
+        'Les confirmations doivent disparaître automatiquement après cinq secondes.'
+    );
+});
+
+test('les montants de la chronologie restent au-dessus de leur point', static function (): void {
+    $stylesheet = (string) file_get_contents(
+        dirname(__DIR__) . '/public/assets/app.css'
+    );
+
+    assertTrue(
+        preg_match(
+            '/\.timeline-bubble\s*\{[^}]*top:\s*-10px;[^}]*' .
+            'transform:\s*translateY\(-100%\);/s',
+            $stylesheet
+        ) === 1,
+        'La bulle standard n’est pas ancrée au-dessus de son point.'
+    );
+    assertTrue(
+        preg_match(
+            '/\.timeline-marker:nth-child\(even\) \.timeline-bubble\s*' .
+            '\{[^}]*top:\s*-34px;/s',
+            $stylesheet
+        ) === 1,
+        'La bulle alternée n’est pas décalée vers le haut.'
+    );
 });
 
 test('les six langues possèdent exactement le même catalogue', static function (): void {
@@ -587,7 +822,7 @@ test('le conteneur de production ne contient plus Node', static function (): voi
         'Le code de première installation n’est pas transmis au conteneur.'
     );
     assertTrue(
-        strpos($compose, '${clair_image:-clair-depenses:0.5.3}') !== false,
+        strpos($compose, '${clair_image:-clair-depenses:0.6.0}') !== false,
         'Le nom d’image Docker doit être configurable.'
     );
     assertTrue(

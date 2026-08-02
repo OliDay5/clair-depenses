@@ -2,9 +2,50 @@
 
 Toutes les évolutions significatives du projet sont consignées ici.
 
-## Non publié
+## 0.6.0 — 30 juillet 2026
 
-Aucune modification pour le moment.
+### Ajouté
+
+- budget mensuel complet séparant les paiements réguliers de la réserve à
+  mettre de côté pour les échéances trimestrielles, annuelles ou autrement
+  espacées ;
+- détail de chaque échéance à provisionner avec son montant mensuel, son
+  montant à payer et sa prochaine date ;
+- catégories Appartement, Mutuelle, Enfants, Sport, Loisirs et Indépendant
+  complémentaire dans les installations nouvelles ou migrées ;
+- gestion locale des catégories par l’administrateur : ajout, renommage,
+  couleur et suppression ;
+- ventilation des dépenses actives par catégorie sur leur moyenne mensuelle ;
+- barres mensuelles de prévision empilées selon les couleurs des catégories,
+  avec détail contextuel à la souris, au toucher et au clavier ;
+- signalement rouge et gras des dépenses dont la catégorie a été retirée.
+
+### Sécurité et compatibilité
+
+- image multiarchitecture conservant obligatoirement `linux/amd64` pour les NAS
+  et serveurs x86-64, avec `linux/arm64` en complément ;
+- guide Docker Hub complet, volume persistant, sauvegarde et mise à jour sans
+  perte de données documentés ;
+- mutations de catégories réservées à l’administrateur et protégées par
+  origine identique, jeton CSRF, validation serveur et requêtes préparées ;
+- migration SQLite additive ; supprimer une catégorie ne supprime aucune
+  dépense et les anciennes bases restent lisibles.
+
+### Corrigé
+
+- les confirmations vertes disparaissent automatiquement après cinq secondes
+  et peuvent toujours être fermées immédiatement ;
+- la fenêtre d’encodage d’une dépense reste ouverte lors d’un clic sur
+  l’arrière-plan ; seules les actions explicites et la touche Échap la ferment.
+- les montants du mois standard restent toujours positionnés au-dessus de leur
+  point sur la ligne du temps.
+
+### Validation
+
+- tests des réserves annuelle et trimestrielle, exclusion des paiements
+  mensuels et des dépenses inactives ;
+- vérifications PHP, JavaScript, SQLite, responsive et image Docker
+  `linux/amd64`.
 
 ## 0.5.3 — 29 juillet 2026
 

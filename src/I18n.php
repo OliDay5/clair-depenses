@@ -113,9 +113,14 @@ function clair_category_translation_key(string $category): ?string
         'Énergie' => 'category_energy',
         'Assurance' => 'category_insurance',
         'Maison' => 'category_home',
+        'Appartement' => 'category_apartment',
         'Transport' => 'category_transport',
         'Santé' => 'category_health',
+        'Mutuelle' => 'category_mutual',
+        'Enfants' => 'category_children',
+        'Sport' => 'category_sport',
         'Loisirs' => 'category_leisure',
+        'Indépendant complémentaire' => 'category_side_business',
         'Autre' => 'category_other',
     ];
     return $keys[$category] ?? null;

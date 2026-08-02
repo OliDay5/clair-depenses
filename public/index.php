@@ -343,14 +343,99 @@ if (preg_match('#^/api/users/([0-9a-f-]{36})(/revoke)?$#i', $path, $matches) ===
     }
 }
 
+if ($path === '/api/categories' && $method === 'GET') {
+    clair_require_authentication($database);
+    clair_json_response(['categories' => $database->listCategories()]);
+}
+
+if ($path === '/api/categories' && $method === 'POST') {
+    clair_require_same_origin();
+    clair_require_roles($database, ['admin']);
+    clair_require_csrf();
+    try {
+        $input = clair_validate_category(clair_request_json());
+        clair_json_response(
+            ['category' => $database->createCategory($input)],
+            201
+        );
+    } catch (InvalidArgumentException | DomainException $error) {
+        clair_json_response(['error' => $error->getMessage()], 400);
+    } catch (PDOException $error) {
+        if (strpos($error->getMessage(), 'categories.name') !== false) {
+            clair_json_response(
+                ['error' => clair_t('error_category_used')],
+                409
+            );
+        }
+        throw $error;
+    }
+}
+
+if (preg_match('#^/api/categories/([0-9a-f-]{36})$#i', $path, $matches) === 1) {
+    clair_require_same_origin();
+    clair_require_roles($database, ['admin']);
+    clair_require_csrf();
+    $id = strtolower($matches[1]);
+
+    if ($method === 'PUT') {
+        try {
+            $existing = $database->findCategoryById($id);
+            if ($existing === null) {
+                clair_json_response(
+                    ['error' => clair_t('error_category_not_found')],
+                    404
+                );
+            }
+            $input = clair_validate_category(clair_request_json());
+            $category = $database->updateCategory($id, $input);
+            if ($category === null) {
+                clair_json_response(
+                    ['error' => clair_t('error_category_not_found')],
+                    404
+                );
+            }
+            clair_json_response([
+                'category' => $category,
+                'previousName' => (string) $existing['name'],
+            ]);
+        } catch (InvalidArgumentException $error) {
+            clair_json_response(['error' => $error->getMessage()], 400);
+        } catch (PDOException $error) {
+            if (strpos($error->getMessage(), 'categories.name') !== false) {
+                clair_json_response(
+                    ['error' => clair_t('error_category_used')],
+                    409
+                );
+            }
+            throw $error;
+        }
+    }
+
+    if ($method === 'DELETE') {
+        try {
+            $category = $database->deleteCategory($id);
+            if ($category === null) {
+                clair_json_response(
+                    ['error' => clair_t('error_category_not_found')],
+                    404
+                );
+            }
+            clair_json_response(['category' => $category]);
+        } catch (DomainException $error) {
+            clair_json_response(['error' => $error->getMessage()], 400);
+        }
+    }
+}
+
 if ($path === '/api/export' && $method === 'GET') {
     clair_require_authentication($database);
     $date = gmdate('Y-m-d');
     header('Content-Disposition: attachment; filename="clair-export-' . $date . '.json"');
     clair_json_response([
         'format' => 'clair-export',
-        'version' => 1,
+        'version' => 2,
         'exportedAt' => gmdate('Y-m-d\TH:i:s\Z'),
+        'categories' => $database->listCategories(),
         'expenses' => $database->listExpenses(),
     ]);
 }
@@ -365,7 +450,10 @@ if ($path === '/api/expenses' && $method === 'POST') {
     clair_require_roles($database, ['admin', 'member']);
     clair_require_csrf();
     try {
-        $input = clair_validate_expense(clair_request_json());
+        $input = clair_validate_expense(
+            clair_request_json(),
+            $database->categoryNames()
+        );
         clair_json_response(
             ['expense' => $database->createExpense($input)],
             201
@@ -383,7 +471,10 @@ if (preg_match('#^/api/expenses/([0-9a-f-]{36})$#i', $path, $matches) === 1) {
 
     if ($method === 'PUT') {
         try {
-            $input = clair_validate_expense(clair_request_json());
+            $input = clair_validate_expense(
+                clair_request_json(),
+                $database->categoryNames()
+            );
             $expense = $database->updateExpense($id, $input);
             if ($expense === null) {
                 clair_json_response(['error' => clair_t('error_expense_not_found')], 404);
@@ -432,6 +523,7 @@ if ($path === '/' && $method === 'GET') {
     }
 
     $expenses = $database->listExpenses();
+    $categories = $database->listCategories();
     $activeExpenses = array_values(array_filter(
         $expenses,
         static function (array $expense): bool {
@@ -452,11 +544,18 @@ if ($path === '/' && $method === 'GET') {
         },
         0
     );
+    $monthlyReserveItems = clair_monthly_reserve_items($expenses);
+    $monthlyReserve = clair_monthly_reserve_cents($expenses);
+    $regularMonthly = max(0, $monthlyAverage - $monthlyReserve);
     $horizon = 12;
     $forecast = clair_build_forecast($expenses, $horizon);
     $horizonTotal = clair_horizon_total_cents($expenses, $horizon);
     $nextDue = clair_due_within_days($expenses, 30);
     $monthlyTimeline = clair_monthly_timeline($expenses);
+    $categoryBreakdown = clair_monthly_breakdown_by_category(
+        $expenses,
+        $categories
+    );
     $csrfToken = clair_csrf_token();
     $canEditExpenses = in_array(
         (string) $currentUser['role'],
@@ -466,6 +565,7 @@ if ($path === '/' && $method === 'GET') {
     $canManageUsers =
         (string) $currentUser['role'] === 'admin' &&
         $database->hasUsers();
+    $canManageCategories = (string) $currentUser['role'] === 'admin';
     require dirname(__DIR__) . '/templates/dashboard.php';
     exit;
 }

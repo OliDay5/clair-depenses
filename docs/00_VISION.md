@@ -13,9 +13,10 @@ Clair doit devenir le référentiel privé des engagements réguliers du foyer. 
 quelques secondes, il doit répondre à quatre questions :
 
 1. Combien mes dépenses récurrentes représentent-elles par mois et par an ?
-2. Quels paiements vont réellement tomber dans les prochains mois ?
-3. Quelles dépenses composent ce total ?
-4. Quel serait l’impact d’un nouvel abonnement avant de le souscrire ?
+2. Combien dois-je mettre de côté chaque mois pour les échéances espacées ?
+3. Quels paiements vont réellement tomber dans les prochains mois ?
+4. Quelles dépenses composent ce total ?
+5. Quel serait l’impact d’un nouvel abonnement avant de le souscrire ?
 
 Clair est conçu en Belgique francophone, et fier de l’être 🇧🇪 Il garde cette
 identité tout en accueillant les foyers en plusieurs langues.
